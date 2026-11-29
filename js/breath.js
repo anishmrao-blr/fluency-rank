@@ -104,15 +104,16 @@ export function tidePacer(o) {
   startAmbient();
   setDarkCover(true);
   const mode = app.S.pacerStyle === 'tide' ? 'tide' : 'bloom';
-  setRun('<div class="tp-ui"><h2 class="h-t">' + esc(o.title) + '</h2>' + (o.head || '') + '<div class="tp-meta"><span id="tpCy"></span><span id="tpRem"></span><button type="button" class="mode-chip" id="tpAmb" aria-pressed="' + String(!!app.S.ambient) + '" aria-label="Toggle ambient rain">' + (app.S.ambient ? 'Rain on' : 'Rain off') + '</button><button type="button" class="mode-chip" id="tpMode" aria-label="Switch pacer visual">' + (mode === 'bloom' ? 'Visual: Orb' : 'Visual: Tide') + '</button></div>' + (o.skipLabel ? '<button type="button" class="lnk lnk-clean" id="tpSkip" style="color:var(--sounding);align-self:center">' + esc(o.skipLabel) + '</button>' : '') + '<p class="tp-say" id="tpSay"></p></div>'
+  setRun('<div class="tp-ui"><h2 class="h-t">' + esc(o.title) + '</h2>' + (o.head || '') + '<div class="tp-meta"><span id="tpCy"></span><span id="tpRem"></span><button type="button" class="mode-chip" id="tpAmb" aria-pressed="' + String(!!app.S.ambient) + '" aria-label="Toggle ambient rain">' + (app.S.ambient ? 'Rain on' : 'Rain off') + '</button><button type="button" class="mode-chip" id="tpMode" aria-label="Switch pacer visual">' + (mode === 'bloom' ? 'Visual: Orb' : 'Visual: Tide') + '</button></div>' + (o.skipLabel ? '<button type="button" class="lnk lnk-clean" id="tpSkip" style="color:var(--sounding);align-self:center">' + esc(o.skipLabel) + '</button>' : '') + '<p class="tp-say" id="tpSay"' + (o.say ? '' : ' hidden') + '></p></div>'
     + '<p class="sr" aria-live="polite" id="tpLive"></p>'
     + '<div class="tp' + (reduceMotion ? ' rm' : '') + (mode === 'bloom' ? ' bloom-on' : '') + '" id="tp" aria-hidden="true">'
-    + '<div class="tp-bloom" id="tpB"><div class="tp-petals"><span></span><span></span><span></span><span></span></div><div class="tp-core"></div></div>'
+    + '<div class="tp-bloom" id="tpB"><svg class="tp-ring" viewBox="0 0 220 220" aria-hidden="true"><circle class="tp-ring-trk" cx="110" cy="110" r="104"/><circle class="tp-ring-bar" id="tpRing" cx="110" cy="110" r="104" stroke-dasharray="653.45 653.45" stroke-dashoffset="653.45"/></svg><div class="tp-petals"><span></span><span></span><span></span><span></span></div><div class="tp-core"></div></div>'
     + '<div class="tp-water" id="tpW">' + WAVES + '</div><div class="tp-snd">' + SOUNDINGS + '</div><div class="tp-surf" id="tpS"><div class="tp-word" id="tpWord">Get ready</div><div class="tp-count" id="tpCount"></div></div><div class="tp-bar"><i id="tpBar"></i></div></div>');
-  const W = $('#tpW'), S = $('#tpS'), B = $('#tpB'), word = $('#tpWord'), count = $('#tpCount'), live = $('#tpLive'), cy = $('#tpCy'), rem = $('#tpRem'), say = $('#tpSay'), tb = $('#tpBar');
+  const W = $('#tpW'), S = $('#tpS'), B = $('#tpB'), ring = $('#tpRing'), word = $('#tpWord'), count = $('#tpCount'), live = $('#tpLive'), cy = $('#tpCy'), rem = $('#tpRem'), say = $('#tpSay'), tb = $('#tpBar');
+  const RING_C = 653.45;
   const start = performance.now();
   const elapsed = () => (performance.now() - start) / 1000;
-  /* the gauge starts below the text block, so high water and the phase word never run under the copy */
+  /* Lock orb counter & ring vertically on init, visual toggle, and resize (never inside frame loop) */
   const tp = $('#tp'), ui = $('.tp-ui', runBody), snd = $('.tp-snd', tp);
   const footH = ($('#runFoot') || {}).offsetHeight || 0;
   let span = 1, orbBase = 1, lastLvl = LOW;
@@ -132,6 +133,11 @@ export function tidePacer(o) {
     tp.style.setProperty('--orb-y', orbY + 'px');
     tp.style.setProperty('--word-y', wordY + 'px');
   };
+  const onResize = () => fit();
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('resize', onResize);
+    T.onClear(() => window.removeEventListener('resize', onResize));
+  }
   const place = lvl => {
     lastLvl = lvl;
     const isBloom = tp.classList.contains('bloom-on');
@@ -186,6 +192,7 @@ export function tidePacer(o) {
       const stepped = from + (P.to - from) * Math.min(1, Math.floor(p * P.s + 1e-6) / P.s);
       tb.style.transform = 'scaleX(' + ((stepped - LOW) / (HIGH - LOW)).toFixed(3) + ')';
     } else place(from + (P.to - from) * (1 - Math.cos(Math.PI * p)) / 2);
+    if (ring) ring.style.strokeDashoffset = (RING_C * (1 - p)).toFixed(2);
     const key = idx + ':' + k;
     if (key !== last) {
       last = key;
@@ -194,7 +201,7 @@ export function tidePacer(o) {
       word.textContent = P.w; live.textContent = P.w;
       cy.textContent = 'Breath ' + (idx + 1) + (o.cycles ? ' of ' + o.cycles : '');
       say.textContent = o.say ? o.say(idx, k) || '' : '';
-      fit();
+      if (!tp.classList.contains('bloom-on')) fit();
     }
     count.textContent = app.S.hideClock ? '' : String(Math.max(1, Math.ceil(P.s - (pos - acc))));
     rem.textContent = app.S.hideClock ? '' : fmt(Math.ceil(totalS - el)) + ' left';

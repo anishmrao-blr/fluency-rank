@@ -36,22 +36,109 @@ export function isReminderDue(now) {
   const minsNow = d.getHours() * 60 + d.getMinutes();
   return minsNow >= (r.hour * 60 + r.min);
 }
-const CARD_FX = {
-  hero:'<svg class="card-fx fx-hero" viewBox="0 0 180 120" aria-hidden="true"><circle class="fx-orb" cx="136" cy="36" r="26"/><line class="fx-line l1" x1="104" y1="74" x2="162" y2="74"/><line class="fx-line l2" x1="114" y1="84" x2="156" y2="84"/><line class="fx-line l3" x1="122" y1="94" x2="148" y2="94"/></svg>',
-  calm:'<svg class="card-fx fx-calm" viewBox="0 0 160 140" aria-hidden="true"><path class="fx-sw s1" d="M-20 48 Q40 24 100 48 T220 48"/><path class="fx-sw s2" d="M-20 70 Q40 46 100 70 T220 70"/></svg>',
-  speak:'<svg class="card-fx fx-speak" viewBox="0 0 180 120" aria-hidden="true"><circle class="fx-ring r1" cx="136" cy="40" r="18"/><circle class="fx-ring r2" cx="136" cy="40" r="18"/></svg>',
-  focus:'<svg class="card-fx fx-focus" viewBox="0 0 160 140" aria-hidden="true"><rect class="fx-box b1" x="78" y="18" width="56" height="56" rx="12"/><rect class="fx-box b2" x="92" y="32" width="28" height="28" rx="7"/></svg>',
-  wind:'<svg class="card-fx fx-wind" viewBox="0 0 160 140" aria-hidden="true"><circle class="fx-star st1" cx="72" cy="24" r="1.8"/><circle class="fx-star st2" cx="98" cy="18" r="1.4"/><circle class="fx-star st3" cx="56" cy="46" r="1.5"/><path class="fx-mist" d="M40 62 Q95 50 155 62"/></svg>',
-  studio:'<svg class="card-fx fx-studio" viewBox="0 0 180 120" aria-hidden="true"><path class="fx-sw s1" d="M40 34 Q90 12 140 34 T220 34"/><path class="fx-sw s2" d="M40 54 Q90 32 140 54 T220 54"/></svg>'
+const ART_SRC = {
+  hero:'assets/art-home-daily.webp',
+  calm:'assets/art-calm-sigh.webp',
+  speak:'assets/art-speak-warm.webp',
+  focus:'assets/art-focus-box.webp',
+  wind:'assets/art-wind-down.webp',
+  studio:'assets/art-speak-studio.webp'
 };
-const CARD_IMG = {
-  hero:'<img class="card-img" src="assets/art-home-daily.jpg" alt="" aria-hidden="true">' + CARD_FX.hero,
-  calm:'<img class="card-img" src="assets/art-calm-sigh.jpg" alt="" aria-hidden="true">' + CARD_FX.calm,
-  speak:'<img class="card-img" src="assets/art-speak-warm.jpg" alt="" aria-hidden="true">' + CARD_FX.speak,
-  focus:'<img class="card-img" src="assets/art-focus-box.jpg" alt="" aria-hidden="true">' + CARD_FX.focus,
-  wind:'<img class="card-img" src="assets/art-wind-down.jpg" alt="" aria-hidden="true">' + CARD_FX.wind,
-  studio:'<img class="card-img" src="assets/art-speak-studio.jpg" alt="" aria-hidden="true">' + CARD_FX.studio
+let _uid = 0;
+export function resolveSkyMood(now) {
+  const m = app.S.skyMood;
+  if (m === 'dawn' || m === 'day' || m === 'sunset') return m;
+  const h = (now || new Date()).getHours();
+  if (h >= 5 && h <= 9) return 'dawn';
+  if (h >= 17 && h <= 21) return 'sunset';
+  return 'day';
+}
+const FX_BUILD = {
+  hero() {
+    const u = ++_uid, sky = resolveSkyMood();
+    const skyWash = sky === 'dawn'
+      ? '<linearGradient id="sw-' + u + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3E6676" stop-opacity=".32"/><stop offset="100%" stop-color="#3E6676" stop-opacity="0"/></linearGradient><rect x="0" y="0" width="1376" height="352" fill="url(#sw-' + u + ')"/>'
+      : sky === 'sunset'
+      ? '<linearGradient id="sw-' + u + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#8A3E36" stop-opacity=".36"/><stop offset="100%" stop-color="#C96F4B" stop-opacity=".09"/></linearGradient><rect x="0" y="0" width="1376" height="352" fill="url(#sw-' + u + ')"/>'
+      : '';
+    const sunShift = sky === 'dawn' ? 18 : sky === 'sunset' ? 42 : 0;
+    return '<svg class="card-fx" viewBox="0 0 1376 768" preserveAspectRatio="xMaxYMid slice" shape-rendering="geometricPrecision" aria-hidden="true">'
+      + '<defs>'
+      + '<radialGradient id="sg-' + u + '"><stop offset="0%" stop-color="#F2E7CA" stop-opacity=".30"/><stop offset="65%" stop-color="#F2E7CA" stop-opacity=".09"/><stop offset="100%" stop-color="#F2E7CA" stop-opacity="0"/></radialGradient>'
+      + '<clipPath id="hc-' + u + '"><rect x="0" y="0" width="1376" height="346"/></clipPath>'
+      + '<symbol id="cb-' + u + '" viewBox="0 0 260 36"><path d="M10 26 C56 24, 88 9, 134 14 C172 18, 200 7, 252 24 C190 29, 76 29, 10 26 Z" fill="#EAF0EB"/></symbol>'
+      + '<symbol id="bd-' + u + '" viewBox="0 0 36 18"><path d="M2 13 C8 3, 14 3, 18 9 C22 3, 28 3, 34 13 C28 7, 22 7, 18 11 C14 7, 8 7, 2 13 Z" fill="#EFE6CC"/></symbol>'
+      + '</defs>'
+      + '<g clip-path="url(#hc-' + u + ')">'
+      + skyWash
+      + '<g transform="translate(1103,' + (136 + sunShift) + ')"><circle class="hx-sun" r="145" fill="url(#sg-' + u + ')"/></g>'
+      + '<g class="hx-cloud-a"><use href="#cb-' + u + '" x="740" y="42" width="290" height="40"/></g>'
+      + '<g class="hx-cloud-b"><use href="#cb-' + u + '" x="830" y="96" width="230" height="32"/></g>'
+      + '<g transform="translate(760,118)"><g class="hx-bird-a"><g class="hx-wing"><use href="#bd-' + u + '" x="-18" y="-9" width="36" height="18"/></g></g></g>'
+      + '<g transform="translate(830,158)"><g class="hx-bird-b"><g class="hx-wing w2"><use href="#bd-' + u + '" x="-14" y="-7" width="28" height="14"/></g></g></g>'
+      + '<g transform="translate(720,186)"><g class="hx-bird-c"><g class="hx-wing w3"><use href="#bd-' + u + '" x="-11" y="-6" width="22" height="11"/></g></g></g>'
+      + '</g>'
+      + '<g class="hx-water-a">'
+      + '<path d="M936 364 Q1120 361 1320 364 Q1120 367 936 364 Z" fill="#F2E7CA" opacity=".58"/>'
+      + '<path d="M998 394 Q1112 391 1228 394 Q1112 397 998 394 Z" fill="#8CC0B0" opacity=".52"/>'
+      + '<path d="M1076 438 Q1142 436 1204 438 Q1142 440 1076 438 Z" fill="#F2E7CA" opacity=".46"/>'
+      + '</g>'
+      + '<g class="hx-water-b">'
+      + '<path d="M970 378 Q1135 375 1290 378 Q1135 381 970 378 Z" fill="#F2E7CA" opacity=".52"/>'
+      + '<path d="M1044 416 Q1165 413 1306 416 Q1165 419 1044 416 Z" fill="#8CC0B0" opacity=".48"/>'
+      + '</g>'
+      + '</svg>';
+  },
+  speak() {
+    return '<svg class="card-fx" viewBox="0 0 1376 768" preserveAspectRatio="xMaxYMid slice" shape-rendering="geometricPrecision" aria-hidden="true">'
+      + '<g transform="translate(1044,180)">'
+      + '<circle class="hx-pulse-a" r="122" fill="none" stroke="#EFE5CF" stroke-width="2.6"/>'
+      + '<circle class="hx-pulse-b" r="122" fill="none" stroke="#CE8942" stroke-width="2.4"/>'
+      + '</g></svg>';
+  },
+  calm() {
+    const glints = [
+      [230,136,2.2,''],[268,122,2.8,' sp2'],[306,120,2.4,''],[348,132,2.6,' sp2'],
+      [602,216,2.5,''],[644,194,3.1,' sp2'],[686,178,2.6,''],[728,166,3.2,' sp2'],[772,158,2.8,''],
+      [818,160,3.4,' sp2'],[864,172,2.6,''],[906,192,3.0,' sp2'],[946,214,2.4,''],
+      [754,284,2.6,''],[806,274,3.1,' sp2'],[858,278,2.5,''],[908,292,2.9,' sp2'],[950,312,2.3,'']
+    ].map(([cx, cy, r, cls]) => '<circle class="hx-spray' + cls + '" cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="#EFE4C9"/>').join('');
+    return '<svg class="card-fx" viewBox="0 0 1024 1024" preserveAspectRatio="xMaxYMid slice" shape-rendering="geometricPrecision" aria-hidden="true">'
+      + '<g class="hx-shimmer"><path d="M510 385 C630 375, 760 295, 975 345" fill="none" stroke="#EFE4C9" stroke-width="3.2" opacity=".32" stroke-linecap="round"/></g>'
+      + glints + '</svg>';
+  },
+  focus() {
+    return '<svg class="card-fx" viewBox="0 0 830 830" preserveAspectRatio="xMaxYMid slice" shape-rendering="geometricPrecision" aria-hidden="true">'
+      + '<g class="hx-bar"><rect x="240" y="294" width="520" height="12" fill="#FFFFFF" opacity=".24"/></g>'
+      + '<g transform="translate(562,338)"><rect class="hx-box" x="-148" y="-176" width="296" height="352" rx="44" fill="none" stroke="#FFFFFF" stroke-width="2.2"/></g>'
+      + '</svg>';
+  },
+  wind() {
+    const u = ++_uid;
+    const stars = [
+      [284,48,2.2,''],[348,92,1.8,' st2'],[422,56,2.4,' st3'],[494,116,2.0,''],
+      [554,68,2.1,' st2'],[588,128,1.7,' st3'],[762,58,2.3,''],[814,96,1.9,' st2'],[792,154,2.0,' st3']
+    ].map(([x, y, r, c]) => '<g transform="translate(' + x + ',' + y + ')"><circle class="hx-star' + c + '" r="' + r + '" fill="#F2E9CC"/></g>').join('');
+    return '<svg class="card-fx" viewBox="0 0 860 860" preserveAspectRatio="xMaxYMid slice" shape-rendering="geometricPrecision" aria-hidden="true">'
+      + '<defs><radialGradient id="mg-' + u + '"><stop offset="0%" stop-color="#F2E9CC" stop-opacity=".26"/><stop offset="60%" stop-color="#F2E9CC" stop-opacity=".08"/><stop offset="100%" stop-color="#F2E9CC" stop-opacity="0"/></radialGradient></defs>'
+      + '<g transform="translate(699,152)"><circle class="hx-sun" r="135" fill="url(#mg-' + u + ')"/></g>'
+      + stars
+      + '<g class="hx-mist"><path d="M210 278 Q440 236 650 282 T920 264 L920 330 L210 330 Z" fill="#C9C3D8" opacity=".16"/></g>'
+      + '<g transform="translate(520,392)"><circle class="hx-fly-a" r="2.8" fill="#F2E9CC"/></g>'
+      + '<g transform="translate(658,418)"><circle class="hx-fly-b" r="2.5" fill="#F2E9CC"/></g>'
+      + '<g transform="translate(758,368)"><circle class="hx-fly-a" r="2.4" fill="#F2E9CC"/></g>'
+      + '</svg>';
+  },
+  studio() {
+    return '<svg class="card-fx" viewBox="0 0 1376 768" preserveAspectRatio="xMaxYMid slice" shape-rendering="geometricPrecision" aria-hidden="true">'
+      + '<g class="hx-shimmer"><path d="M510 185 C670 305, 815 470, 1140 505" fill="none" stroke="#EFE5CC" stroke-width="3" opacity=".32" stroke-linecap="round"/></g>'
+      + '<g transform="translate(1310,48)">'
+      + '<circle class="hx-pulse-a" r="165" fill="none" stroke="#9CD8D0" stroke-width="2.4"/>'
+      + '<circle class="hx-pulse-b" r="165" fill="none" stroke="#CCA75E" stroke-width="2.2"/>'
+      + '</g></svg>';
+  }
 };
+const cardMedia = key => '<img class="card-img" src="' + (ART_SRC[key] || ART_SRC.hero) + '" alt="" aria-hidden="true">' + (FX_BUILD[key] ? FX_BUILD[key]() : '');
 
 export function viewHome() {
   const qp = questProgress();
@@ -63,13 +150,13 @@ export function viewHome() {
     + '<p class="home-lead">Steady breath and speech practice before calls and daily speaking.</p></div>'
     + '<section class="tide-inline" aria-label="Weekly goal"><p class="nums">Weekly goal: ' + practicedThisWeek() + ' of 5 days' + (app.S.best > 0 ? ' · Best run ' + app.S.best : '') + '</p>' + weekHtml() + '</section>'
     + '<section class="pcard relief-card mesh-speak" aria-label="Pre-call reset">'
-    + CARD_IMG.speak
+    + cardMedia('speak')
     + '<span class="pc-pill">90 seconds · Before a call</span>'
     + '<p class="pc-sub">3 sighs + your opening line aloud.</p>'
     + '<button type="button" class="pc-cta ghost" data-act="speak">I’m about to speak · 90s</button>'
     + '</section>'
     + '<section class="pcard hero-card mesh-hero" aria-label="Daily practice">'
-    + CARD_IMG.hero
+    + cardMedia('hero')
     + '<span class="pc-pill' + (due ? ' mint' : '') + '">' + (due ? 'Due today · ' : '') + 'Today ' + qp.done + ' of ' + qp.total + ' · 5 min</span>'
     + '<h2 class="pc-title">Daily 5-min practice</h2>'
     + '<p class="pc-sub">' + hint + '</p>'
@@ -96,7 +183,7 @@ export function viewBreathe() {
   const goals = BREATH_GOALS.map(g => {
     const med = GOAL_MEDIA[g.id] || GOAL_MEDIA.calm;
     return '<button type="button" class="pcard goal-card ' + med.cls + '" data-act="goal" data-v="' + esc(g.pat) + '" aria-label="Start ' + esc(g.n) + ': ' + esc(PATTERNS[g.pat].n) + '">'
-      + (CARD_IMG[med.art] || '')
+      + cardMedia(med.art)
       + '<span class="pc-pill">' + esc(med.tag) + '</span>'
       + '<span class="gc-name">' + esc(g.n) + '</span>'
       + '<span class="gc-sub">' + esc(med.sub) + '</span>'
@@ -130,11 +217,11 @@ export function viewGates() {
   return titleBar('Speak')
     + '<div class="speak-grid" role="group" aria-label="Drills">'
     + '<button type="button" class="pcard drill-hero mesh-studio" data-act="read" aria-label="Open Read aloud">'
-    + CARD_IMG.studio
+    + cardMedia('studio')
     + '<span class="pc-pill">' + paceLabel(curWpm) + ' (' + curWpm + ' wpm) · 2 min</span>'
     + '<span class="pc-title">Read aloud</span>'
     + '<span class="pc-sub">Hear a 10s demo, then practise gentle starts</span>'
-    + '<span class="wave-mini" aria-hidden="true"><i style="height:36%"></i><i style="height:68%"></i><i style="height:92%"></i><i style="height:52%"></i><i style="height:82%"></i><i style="height:40%"></i><i style="height:96%"></i><i style="height:62%"></i><i style="height:34%"></i><i style="height:76%"></i><i style="height:52%"></i><i style="height:86%"></i></span>'
+    + '<span class="wave-mini wave-live" aria-hidden="true">' + [28,54,82,46,96,68,40,88,62,94,48,72,34].map(h => '<i style="height:' + h + '%"></i>').join('') + '</span>'
     + '</button>'
     + '<div class="drill-pair">'
     + '<button type="button" class="dcard" data-act="raid" aria-label="Open Word warm-up"><span class="dmeta warm">45 s · Flow</span><span class="tt">Word warm-up</span><span class="ds">Say words on the out-breath' + (app.S.hard ? ' (' + esc(app.S.hard.slice(0, 3).split('').join(' & ')) + ')' : '') + '</span></button>'
@@ -315,7 +402,7 @@ export function settingsHtml() {
     + '</div></div>'
     + '<p class="gf">iOS web apps cannot schedule their own alarm yet. Add to Calendar gives you an offline alert, and Home shows a gentle due nudge.</p>';
 
-  return '<div class="rhythm-banner mesh-hero">' + CARD_IMG.calm + '<span class="rb-k">Consistency</span><strong class="rb-t">Small steps, every day.</strong></div>'
+  return '<div class="rhythm-banner mesh-hero">' + cardMedia('calm') + '<span class="rb-k">Consistency</span><strong class="rb-t">Small steps, every day.</strong></div>'
     + gh('Daily reminder') + remCard
     + gh('Practice time', 'ptH') + '<div class="group" role="group" aria-labelledby="ptH">' + ANCHORS.map(a => '<button type="button" class="li" data-act="plan" data-v="' + esc(a) + '" aria-pressed="' + (app.S.plan.anchor === a) + '"><span class="grow tt">' + esc(cap(a)) + '</span><svg class="ic ck" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>').join('') + '</div><p class="gf">Tie practice to something you already do each day.</p>'
     + gh('Situations') + '<div class="group">' + CONTEXTS.map(c => toggle('ctx-' + c.id, c.n, (app.S.contexts || []).indexOf(c.id) >= 0)).join('') + '</div>'
@@ -331,7 +418,9 @@ export function settingsHtml() {
     + '<div class="field"><label for="newPT">Add a reading passage</label><input type="text" id="newPT" maxlength="80" placeholder="Passage title"><textarea id="newPX" maxlength="800" placeholder="Paste or write your passage…"></textarea><button type="button" class="btn btn-s btn-sm" data-act="addP">Add passage</button></div>'
     + ((app.S.customPassages || []).map((p, i) => '<div class="li"><span class="grow ds">' + esc(p.t) + '</span><button type="button" class="lnk" data-act="delP" data-v="' + i + '">Remove</button></div>').join(''))
     + '</div></details>'
-    + gh('Practice options') + '<div class="group">' + toggle('skel', 'Show the answer outline in practice questions', app.S.showSkeleton) + toggle('hclk', 'Hide countdown numbers', app.S.hideClock) + toggle('snds', 'Sound cues for breathing and timers', app.S.sound) + toggle('amb', 'Ambient rain during breathing', app.S.ambient) + toggle('voice', 'Voice guide for breathing', app.S.voice) + '<div class="field"><div class="row" style="align-items:center"><button type="button" class="btn btn-s btn-sm" data-act="testSound">Test sound cues</button><span class="cap" id="sndStat" role="status"></span></div></div></div>'
+    + gh('Practice options') + '<div class="group">' + toggle('skel', 'Show the answer outline in practice questions', app.S.showSkeleton) + toggle('hclk', 'Hide countdown numbers', app.S.hideClock) + toggle('snds', 'Sound cues for breathing and timers', app.S.sound) + toggle('amb', 'Ambient rain during breathing', app.S.ambient) + toggle('voice', 'Voice guide for breathing', app.S.voice) + toggle('pmot', 'Pause ambient card motion', app.S.pauseMotion)
+    + '<div class="field"><span class="lab" id="skyLbl">Daily card sky</span><div class="seg-compact" role="group" aria-labelledby="skyLbl">' + [{id:'auto',n:'Auto'},{id:'dawn',n:'Dawn'},{id:'day',n:'Day'},{id:'sunset',n:'Sunset'}].map(o => '<button type="button" data-act="skyMood" data-v="' + o.id + '" aria-pressed="' + String((app.S.skyMood || 'auto') === o.id) + '">' + o.n + '</button>').join('') + '</div></div>'
+    + '<div class="field"><div class="row" style="align-items:center"><button type="button" class="btn btn-s btn-sm" data-act="testSound">Test sound cues</button><span class="cap" id="sndStat" role="status"></span></div></div></div>'
     + gh('Recordings') + '<div class="group"><div class="field"><p class="ds" id="recStat" role="status">Checking on-device clips…</p><button type="button" class="btn btn-s btn-sm" data-act="delClips">Delete all recordings</button></div></div><p class="gf">Clips stay on this device only. Drill clips clear after 14 days; baseline proof clips stay until deleted.</p>'
     + gh('Backup') + '<div class="group"><div class="field"><p class="ds" id="sync" role="status"></p><div class="row"><button type="button" class="btn btn-s btn-sm" data-act="export">Export backup</button><button type="button" class="btn btn-s btn-sm" data-act="importFile">Import backup</button></div><input type="file" id="bkfile" accept="application/json,.json" hidden><p class="ds" id="bkmsg" role="status"></p></div><details class="bk-raw"><summary>Paste or copy backup text</summary><div class="field"><label for="bk">Backup text</label><textarea id="bk"></textarea><div class="row"><button type="button" class="btn btn-s btn-sm" data-act="copy">Copy text</button><button type="button" class="btn btn-s btn-sm" data-act="import">Load pasted backup</button></div></div></details></div><p class="gf">Export a file to move your progress to another device.</p>'
     + '<div class="group" style="margin-top:16px"><button type="button" class="li" data-act="reset" id="rst"><span class="grow tt" style="color:var(--tint)">Reset progress</span></button></div>'
@@ -366,6 +455,16 @@ async function hydrateProofPlayers() {
   if (latest) wirePlayer(host, 'prNow', latest);
 }
 
+let cardObs = null;
+function wireCardMotion() {
+  if (cardObs) cardObs.disconnect();
+  if (typeof IntersectionObserver !== 'function') return;
+  cardObs = new IntersectionObserver(entries => {
+    entries.forEach(en => en.target.classList.toggle('offscreen-pause', !en.isIntersecting));
+  }, {threshold: 0.05});
+  $$('.pcard, .rhythm-banner').forEach(el => cardObs.observe(el));
+}
+
 const VIEWS = {home:viewHome, breathe:viewBreathe, gates:viewGates, progress:viewProgress};
 export function renderAll() {
   try {
@@ -376,6 +475,7 @@ export function renderAll() {
     const sm = $('#sum'); if (sm) sm.value = summaryText();
     if (app.tab === 'progress') hydrateProofPlayers();
     if (sheetOpen()) renderSheet();
+    wireCardMotion();
     updateSync();
   } catch (e) { toast('Something went wrong drawing this screen. Your progress is saved.'); }
 }

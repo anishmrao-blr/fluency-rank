@@ -278,7 +278,7 @@ function woodNote(ctx, freq, startT, dur, peak, pan) {
     o.type = 'sine';
     o.frequency.setValueAtTime(freq * p.ratio, startT);
     g.gain.setValueAtTime(0.0001, startT);
-    g.gain.linearRampToValueAtTime(Math.max(0.0002, peak * p.gain), startT + 0.007);
+    g.gain.linearRampToValueAtTime(Math.max(0.0002, peak * p.gain), startT + 0.011);
     g.gain.exponentialRampToValueAtTime(0.0001, startT + p.dec);
     o.connect(g);
     connectPanned(ctx, g, pan || 0);
@@ -311,6 +311,7 @@ export function cue(kind) {
     }
     const t = ctx.currentTime + 0.01;
     if (kind === 'in') {
+      bowlNote(ctx, 146.83, t, 1.8, 0.042, 0.0);
       bowlNote(ctx, 293.66, t, 1.5, 0.24, -0.14);
       bowlNote(ctx, 440.0, t + 0.14, 1.4, 0.13, 0.14);
     } else if (kind === 'in2') {
@@ -319,6 +320,7 @@ export function cue(kind) {
     } else if (kind === 'hold') {
       bowlNote(ctx, 659.25, t, 1.05, 0.11, 0.0);
     } else if (kind === 'out') {
+      bowlNote(ctx, 146.83, t, 2.3, 0.042, 0.0);
       bowlNote(ctx, 220.0, t, 2.2, 0.28, 0.0);
       bowlNote(ctx, 329.63, t + 0.08, 1.7, 0.11, 0.18);
     } else if (kind === 'go') {
@@ -337,9 +339,9 @@ export function cue(kind) {
       bowlNote(ctx, 392.0, t + 0.24, 2.2, 0.15, 0.08);
       bowlNote(ctx, 493.88, t + 0.36, 2.4, 0.14, 0.22);
     } else if (kind === 'tap') {
-      woodNote(ctx, 440.0, t, 0.085, 0.12, 0.0);
+      woodNote(ctx, 440.0, t, 0.085, 0.10, 0.0);
     } else if (kind === 'nav') {
-      woodNote(ctx, 293.66, t, 0.075, 0.095, 0.0);
+      woodNote(ctx, 293.66, t, 0.075, 0.08, 0.0);
     } else if (kind === 'tick') {
       woodNote(ctx, 587.33, t, 0.11, 0.11, 0.08);
     } else if (kind === 'soft') {
@@ -380,7 +382,7 @@ export function breathSwell(kind, sec) {
 
     const g = ctx.createGain();
     const peak = kind === 'in2' ? 0.045 : 0.06;
-    const att = Math.min(0.45, dur * 0.25);
+    const att = Math.min(0.55, dur * 0.28);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(peak, t + att);
     g.gain.setValueAtTime(peak, t + Math.max(att, dur - 0.35));

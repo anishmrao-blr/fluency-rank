@@ -13,7 +13,7 @@ export const fresh = () => ({
   hard:'', userName:'', fearedWords:[], contexts:['work', 'phone'], customPassages:[], customQuestions:[],
   opener:DEFAULT_OPENER, openers:{work:DEFAULT_OPENER, phone:OPENERS_DEFAULT.phone.line, pushback:OPENERS_DEFAULT.pushback.line}, ctxKey:'work',
   echoOn:false, echoMs:65, echoPitch:0, wordStats:{}, checkins:[], modDone:{ease:0, pause:0, bounce:0},
-  showSkeleton:true, hideClock:false, sound:true, ambient:true, voice:false,
+  showSkeleton:true, hideClock:false, sound:true, ambient:true, voice:false, pauseMotion:false, skyMood:'auto',
   breathMins:3, pacerStyle:'bloom', customBreath:{inS:4, hold1:0, outS:6, hold2:0},
   proofDone:false, proofColdId:'', proofPacedId:'', proofColdRate:null, proofPacedRate:null,
   proofColdMeta:null, proofPacedMeta:null, lastReeval:'', reevalId:'', reevalRate:null, reevalMeta:null, lastReview:null,
@@ -78,6 +78,8 @@ export function sanitize(o) {
   s.sound = o.sound !== false;
   s.ambient = o.ambient !== false;
   s.voice = o.voice === true;
+  s.pauseMotion = o.pauseMotion === true;
+  s.skyMood = ['auto', 'dawn', 'day', 'sunset'].indexOf(o.skyMood) >= 0 ? o.skyMood : 'auto';
   s.breathMins = [1, 3, 5].indexOf(Number(o.breathMins)) >= 0 ? Number(o.breathMins) : 3;
   s.pacerStyle = o.pacerStyle === 'tide' ? 'tide' : 'bloom';
   const cb = o.customBreath || {};

@@ -68,6 +68,12 @@ const ACT = {
   },
   goal(t) { runBreath({pat:t.getAttribute('data-v'), mins:app.S.breathMins, instant:true}); },
   breath(t) { runBreath({pat:t.getAttribute('data-v'), mins:app.S.breathMins}); },
+  skyMood(t) {
+    const v = t.getAttribute('data-v');
+    if (['auto', 'dawn', 'day', 'sunset'].indexOf(v) >= 0) {
+      app.S.skyMood = v; save(); renderAll(); cue('tap');
+    }
+  },
   read() { runRead(); }, raid() { runRaid(); }, cold() { runCold(false); },
   field() { runField(); },
   mod(t) { runMod(t.getAttribute('data-v')); },
@@ -242,6 +248,7 @@ document.addEventListener('change', e => {
   else if (id === 'snds') { app.S.sound = e.target.checked; save(); primeAudio(); }
   else if (id === 'amb') { app.S.ambient = e.target.checked; save(); }
   else if (id === 'voice') { app.S.voice = e.target.checked; save(); }
+  else if (id === 'pmot') { app.S.pauseMotion = e.target.checked; save(); document.documentElement.classList.toggle('paused-anim', app.S.pauseMotion); }
   else if (id === 'remOn') { app.S.reminder.on = e.target.checked; save(); renderAll(); }
   else if (id === 'bkfile') {
     const file = e.target.files && e.target.files[0];
@@ -279,10 +286,18 @@ document.addEventListener('keydown', e => {
   if (app.running) dismissEnd();
 });
 document.addEventListener('visibilitychange', () => {
-  document.documentElement.classList.toggle('paused-anim', document.hidden);
+  document.documentElement.classList.toggle('paused-anim', document.hidden || !!app.S.pauseMotion || QA_PHASE !== null);
   if (document.visibilityState === 'visible' && !app.running) renderAll();
 });
 window.addEventListener('error', () => { toast('Something went wrong. Your progress is saved.'); });
+
+const QA_PHASE = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('phase') : null;
+if (QA_PHASE !== null && QA_PHASE !== '') {
+  const p = Math.max(0, Math.min(100, parseFloat(QA_PHASE) || 0)) / 100;
+  document.documentElement.style.setProperty('--qa-phase', String(p));
+  document.documentElement.classList.add('paused-anim');
+}
+if (app.S.pauseMotion) document.documentElement.classList.add('paused-anim');
 
 /* Calm 1-breath animated intro on first open per session; tap anywhere to skip, off under reduced motion */
 function playIntro() {
