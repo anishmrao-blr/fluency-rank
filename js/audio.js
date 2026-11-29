@@ -239,3 +239,31 @@ export function stopAmbient() {
     }
   } catch (e) { /* ignore */ }
 }
+
+export function playSoftStartDemo(seconds) {
+  const dur = Math.max(2, Math.min(15, Number(seconds) || 10));
+  if (!app.S.sound) return {stop() {}};
+  try {
+    const ctx = ensureContext();
+    if (!ctx || !warmth) return {stop() {}};
+    const nodes = [];
+    const phrases = dur >= 8 ? [0, 4.4] : [0];
+    phrases.forEach(offset => {
+      const startT = ctx.currentTime + 0.05 + offset;
+      const len = Math.min(3.6, dur - offset);
+      if (len <= 0.4) return;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(220, startT);
+      o.frequency.linearRampToValueAtTime(277.18, startT + 1.2);
+      g.gain.setValueAtTime(0.0001, startT);
+      g.gain.linearRampToValueAtTime(0.11, startT + 0.55);
+      g.gain.exponentialRampToValueAtTime(0.0001, startT + len);
+      o.connect(g); g.connect(warmth);
+      o.start(startT); o.stop(startT + len + 0.05);
+      nodes.push(o);
+    });
+    return {stop() { nodes.forEach(o => { try { o.stop(); } catch (e) {} }); }};
+  } catch (e) { return {stop() {}}; }
+}

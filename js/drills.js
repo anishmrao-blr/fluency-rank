@@ -1,9 +1,10 @@
 import {$, $$, esc, rnd, clamp, shuffle, fmt, dstr, dayNum} from './util.js';
-import {FLU, WPM, PASSAGES, QUESTIONS, STALL, LETTERS, CATS, MISSIONS, BASELINE_PASSAGE, TECH_CHECKS, TECH_DEMOS, DRILL_N} from './content.js';
+import {FLU, WPM, PASSAGES, QUESTIONS, STALL, STALL_BY_CTX, OUTLINES_BY_CTX, OPENERS_DEFAULT, MOD_DRILLS, paceLabel, LETTERS, CATS, MISSIONS, BASELINE_PASSAGE, TECH_CHECKS, TECH_DEMOS, DRILL_N} from './content.js';
 import {hardLetterPool, personalQuestion, weavePassage, phoneticCue, phoneticGuideFor} from './personal.js';
 import {app, save} from './state.js';
 import {award} from './rules.js';
-import {toast, bar, T, cue, runBody, RUN, openRun, setRun, setPartial, setDarkCover, setSteps, minsDone, choiceRow, wireChoice, rateHtml, wireRate, resultScreen, ICON} from './ui.js';
+import {playSoftStartDemo} from './audio.js';
+import {toast, bar, T, cue, runBody, RUN, openRun, setRun, setPartial, setDarkCover, setSteps, minsDone, choiceRow, wireChoice, rateHtml, wireRate, resultScreen, openSheet, ICON} from './ui.js';
 import {LOW, BREATH_IN, SIGH, tidePacer, runBreath} from './breath.js';
 import {createRecorder, saveClip, getClip, measuresHtml, onsetMeterHtml, buildClipReview, clipReviewHtml, playerHtml, wirePlayer} from './recorder.js';
 export {runBreath, tidePacer, SIGH, LOW};
@@ -72,36 +73,108 @@ export function launchNext(next) {
 export function coachRead(sc, wpm) {
   if (sc >= 4) return 'Smooth at ' + wpm + ' words a minute. Two smooth reads in a row at your pace target move it up.';
   if (sc <= 2) return 'Try about 10 words a minute slower, and make the first sound of each phrase softer.';
-  return 'Mixed. Start each phrase on the out-breath and pause at the marks.';
+  return 'Mixed. Start each phrase on the out-breath and pause at the | marks.';
 }
 let lastPassage = -1;
 export function runRead(o) {
   o = o || {};
   openRun('Read aloud');
   const passages = activePassages();
-  let sel = 0, wpm = WPM[app.S.rung];
+  let sel = 0, wpm = WPM[app.S.rung], demoHandle = null, demoTimer = 0;
+  const stopDemo = () => {
+    clearInterval(demoTimer); demoTimer = 0;
+    if (demoHandle) { demoHandle.stop(); demoHandle = null; }
+  };
+  T.onClear(stopDemo);
   const readPartial = (say, P) => ({type:'read', opts:{pts:{pace:5, breath:2}, q:'read', meta:P.t + ' at ' + wpm + ' wpm'}, say, lead:'You read part of “' + P.t + '” aloud. It counts.'});
   const setup = () => {
+    stopDemo();
     setPartial(null);
     const cues = phoneticGuideFor(app.S);
-    const cueHtml = cues.length ? '<div class="ph-card"><span class="ph-k">Focus cue for your hard sounds</span>' + cues.map(c => '<div class="ph-item"><b>' + esc(c.letter) + ' · ' + esc(c.title) + '</b><span class="ds">' + esc(c.cue) + '</span></div>').join('') + '</div>' : '';
-    setRun('<h2 class="h-t">Read aloud</h2><p class="note">Breathe at each ▾ mark and start softly. Pace target: ' + WPM[app.S.rung] + ' wpm.</p>' + cueHtml + '<div class="lab" id="psL">Passage</div><div class="group" role="group" aria-labelledby="psL">' + passages.map((p, i) => '<button type="button" class="li" data-ch="ps" data-v="' + i + '" aria-pressed="' + (i === sel) + '"><span class="grow"><span class="tt">' + esc(p.t) + '</span><span class="ds">' + p.x.split(/\s+/).length + ' words</span></span><svg class="ic ck" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>').join('') + '</div><label class="lab" for="wpm">Pace: <span id="wv" class="num">' + wpm + '</span> wpm</label><input type="range" id="wpm" min="60" max="150" step="5" value="' + wpm + '"><div class="stack"><button type="button" class="btn btn-p" id="goRec">Record &amp; read (with scorecard)</button><button type="button" class="btn btn-s" id="go">Start reading (no mic)</button></div>');
-    $('#wpm').oninput = function () { wpm = Number(this.value); $('#wv').textContent = wpm; };
+    const cueHtml = cues.length ? '<div class="ph-card"><span class="ph-k">Tip for your hard sounds</span>' + cues.map(c => '<div class="ph-item"><b>' + esc(c.letter) + ' · ' + esc(c.title) + '</b><span class="ds">' + esc(c.cue) + '</span></div>').join('') + '</div>' : '';
+    const passageButtons = passages.slice(0, 4).map((p, i) => '<button type="button" data-ch="ps" data-v="' + i + '" aria-pressed="' + (i === sel) + '">' + esc(p.t) + '</button>').join('');
+    setRun('<h2 class="h-t">Read aloud</h2>'
+      + '<p class="note">Breathe at each <b style="color:var(--tint)">|</b> mark and begin words gently. Target: ' + paceLabel(WPM[app.S.rung]) + ' (' + WPM[app.S.rung] + ' wpm).</p>'
+      + '<div class="demo-card"><div class="demo-row"><button type="button" class="demo-play" id="demoPlay" aria-label="Play 10 second soft start demo">▶</button><div class="demo-meta"><b>Hear a soft start (0:10)</b><span class="cap" id="demoStat">Listen to a gentle breath-led start before you try.</span><div class="demo-trk" aria-hidden="true"><i id="demoFill"></i></div></div></div></div>'
+      + cueHtml
+      + '<div class="lab" id="psL">Choose a short passage</div>'
+      + '<div class="seg-compact" role="group" aria-labelledby="psL">' + passageButtons + '</div>'
+      + '<label class="lab" for="wpm">Pace: <span id="wv" class="num">' + paceLabel(wpm) + ' · ' + wpm + ' wpm</span></label><input type="range" id="wpm" min="60" max="150" step="5" value="' + wpm + '">',
+      '<div class="stack"><button type="button" class="btn btn-p" id="goRec">Record &amp; read (with voice feedback)</button><button type="button" class="btn btn-s" id="go">Read without mic</button></div>');
+    $('#wpm').oninput = function () { wpm = Number(this.value); $('#wv').textContent = paceLabel(wpm) + ' · ' + wpm + ' wpm'; };
     wireChoice('ps', v => { sel = Number(v); setup(); });
+    let playingDemo = false;
+    $('#demoPlay').onclick = () => {
+      if (playingDemo) {
+        playingDemo = false; stopDemo();
+        $('#demoPlay').textContent = '▶'; $('#demoStat').textContent = 'Demo paused.';
+        return;
+      }
+      playingDemo = true; $('#demoPlay').textContent = '❚❚'; $('#demoStat').textContent = 'Playing gentle breath-led start...';
+      demoHandle = playSoftStartDemo(10);
+      let p = 0; clearInterval(demoTimer);
+      demoTimer = setInterval(() => {
+        p += 2;
+        const f = $('#demoFill'); if (f) f.style.transform = 'scaleX(' + Math.min(1, p / 100).toFixed(3) + ')';
+        if (p >= 100) {
+          stopDemo(); playingDemo = false;
+          if ($('#demoPlay')) $('#demoPlay').textContent = '▶';
+          if ($('#demoStat')) $('#demoStat').textContent = 'Played · Smooth volume ramp on the first sound.';
+        }
+      }, 200);
+    };
     $('#goRec').onclick = () => play(true);
     $('#go').onclick = () => play(false);
   };
   const play = async withRec => {
+    stopDemo();
     const P = weavePassage(passages[sel] || passages[0], app.S), words = P.x.split(/\s+/), t0 = performance.now();
-    let rec = null, recording = false, captured = null;
+    const fearedSet = new Set((app.S.fearedWords || []).map(w => w.toLowerCase()));
+    const matchedFeared = words.map(w => w.replace(/[^a-zA-Z0-9'-]/g, '').toLowerCase()).find(clean => fearedSet.has(clean)) || '';
+    let rec = null, recording = false, captured = null, paused = false, stepTimer = 0;
     setDarkCover(true);
-    setRun('<h2 class="h-t">' + esc(P.t) + '</h2><p class="note num">' + wpm + ' words a minute</p>'
-      + '<div class="glass-panel"><div class="reader" id="rd">' + words.map(w => '<span class="w' + (/[,;:]$/.test(w) ? ' c' : '') + (/[.?!]$/.test(w) ? ' s' : '') + '">' + esc(w) + '</span>').join(' ') + '</div>'
+    const wordHtml = words.map(w => {
+      const clean = w.replace(/[^a-zA-Z0-9'-]/g, '').toLowerCase();
+      const cls = 'w' + (/[,;:]$/.test(w) ? ' c' : '') + (/[.?!]$/.test(w) ? ' s' : '') + (fearedSet.has(clean) ? ' feared' : '');
+      return '<span class="' + cls + '">' + esc(w) + '</span>';
+    }).join(' ');
+    setRun('<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">'
+      + '<h2 class="h-t">' + esc(P.t) + '</h2>'
+      + (matchedFeared ? '<span class="tailor-tag">Includes your word: ' + esc(matchedFeared) + '</span>' : '')
+      + '</div>'
+      + '<p class="note num" id="livePace">' + paceLabel(wpm) + ' · ' + wpm + ' words a minute</p>'
+      + '<div class="glass-panel"><div class="reader" id="rd">' + wordHtml + '</div>'
       + '<canvas class="wave-cv" id="waveCv" width="300" height="48" hidden></canvas>'
       + onsetMeterHtml('onsetBox', true)
-      + '<div class="rec-row"><button type="button" class="btn btn-s btn-sm" id="recBtn" aria-pressed="false">Record voice</button><span class="cap" id="recMsg" role="status">Stays on this device</span></div></div>');
+      + '<div class="rec-row"><button type="button" class="btn btn-s btn-sm" id="recBtn" aria-pressed="false">Record voice</button><span class="cap" id="recMsg" role="status">Stays on this device</span></div></div>'
+      + '<div class="live-dock">'
+      + '<div class="dock-pace"><button type="button" class="dock-btn" id="pDown">-10</button><span class="cap num" id="dWpm" style="padding:0 4px;color:var(--label)">' + wpm + '</span><button type="button" class="dock-btn" id="pUp">+10</button></div>'
+      + '<button type="button" class="dock-btn" id="pauseBtn">Pause</button>'
+      + '<button type="button" class="dock-daf" id="dafBtn" aria-pressed="' + String(!!app.S.echoOn) + '">' + (app.S.echoOn ? 'Echo ' + app.S.echoMs + 'ms' : 'Echo aid') + '</button>'
+      + '</div>');
     setPartial(() => { const el = (performance.now() - t0) / 1000; return el >= 60 ? readPartial('The ' + minsDone(el) + ' you read still counts', P) : null; });
     const recBtn = $('#recBtn'), recMsg = $('#recMsg'), waveCv = $('#waveCv'), onsetBox = $('#onsetBox');
+    const syncDockPace = () => {
+      if ($('#dWpm')) $('#dWpm').textContent = wpm;
+      if ($('#livePace')) $('#livePace').textContent = paceLabel(wpm) + ' · ' + wpm + ' words a minute';
+    };
+    $('#pDown').onclick = () => { wpm = Math.max(60, wpm - 10); syncDockPace(); };
+    $('#pUp').onclick = () => { wpm = Math.min(150, wpm + 10); syncDockPace(); };
+    $('#dafBtn').onclick = () => {
+      openSheet(() => {
+        $('#sheetTitle').textContent = 'Voice echo aid';
+        $('#sheetBody').innerHTML = '<p class="ds" style="margin-top:14px">Plays your voice back in headphones a fraction of a second later to steady speaking rhythm.</p>'
+          + '<div class="group" style="margin-top:12px">'
+          + '<label class="li tg"><span class="grow">Turn on voice echo</span><input type="checkbox" id="ecTog"' + (app.S.echoOn ? ' checked' : '') + '></label>'
+          + '<div class="field"><label for="ecMs">Echo delay: <span id="ecMsV" class="num">' + app.S.echoMs + '</span> ms (50-70ms fits conversation)</label><input type="range" id="ecMs" min="40" max="200" step="5" value="' + app.S.echoMs + '"></div>'
+          + '<div class="field"><label for="ecPt">Tone shift: <span id="ecPtV" class="num">' + (app.S.echoPitch > 0 ? '+' + app.S.echoPitch : app.S.echoPitch) + '</span> steps</label><input type="range" id="ecPt" min="-6" max="6" step="1" value="' + app.S.echoPitch + '"></div>'
+          + '</div><p class="gf">Use wired earphones when available to prevent microphone echo. Voice audio stays on this device.</p>';
+        const db = $('#dafBtn');
+        $('#ecTog').onchange = function () { app.S.echoOn = this.checked; save(); if (db) { db.setAttribute('aria-pressed', String(app.S.echoOn)); db.textContent = app.S.echoOn ? 'Echo ' + app.S.echoMs + 'ms' : 'Echo aid'; } };
+        $('#ecMs').oninput = function () { app.S.echoMs = Number(this.value); $('#ecMsV').textContent = app.S.echoMs; save(); if (db && app.S.echoOn) db.textContent = 'Echo ' + app.S.echoMs + 'ms'; };
+        $('#ecPt').oninput = function () { app.S.echoPitch = Number(this.value); $('#ecPtV').textContent = app.S.echoPitch > 0 ? '+' + app.S.echoPitch : app.S.echoPitch; save(); };
+      });
+    };
     const startMic = async () => {
       recBtn.disabled = true; recBtn.textContent = 'Opening mic…';
       rec = createRecorder({canvas:waveCv, onsetEl:onsetBox});
@@ -130,21 +203,28 @@ export function runRead(o) {
       }
       await startMic();
     };
-    const spans = $$('.w', runBody), base = 60000 / wpm;
+    const spans = $$('.w', runBody);
     let i = 0;
     const step = () => {
+      if (paused) return;
       if (i > 0) { spans[i - 1].classList.remove('now'); spans[i - 1].classList.add('done'); }
       if (i >= spans.length) {
         T.after(500, async () => {
           if (recording && rec) { captured = await rec.stop(words.length); recording = false; rec = null; }
-          rate(captured);
+          rate(captured, matchedFeared);
         });
         return;
       }
-      const w = words[i];
+      const w = words[i], base = 60000 / wpm;
       spans[i].classList.add('now');
       const d = base * (1 + (/[,;:]$/.test(w) ? 0.6 : 0) + (/[.?!]$/.test(w) ? 1.4 : 0) + (w.length > 8 ? 0.3 : 0));
-      i++; T.after(d, step);
+      i++; stepTimer = T.after(d, step);
+    };
+    $('#pauseBtn').onclick = () => {
+      paused = !paused;
+      $('#pauseBtn').textContent = paused ? 'Resume' : 'Pause';
+      if (paused) clearTimeout(stepTimer);
+      else step();
     };
     if (withRec) {
       const ok = await startMic();
@@ -158,7 +238,7 @@ export function runRead(o) {
       step();
     }
   };
-  const rate = clip => {
+  const rate = (clip, matchedWord) => {
     let sc = 0;
     const P = passages[sel] || passages[0];
     setDarkCover(false);
@@ -166,7 +246,7 @@ export function runRead(o) {
     const rev = clip ? buildClipReview(clip.measures, wpm) : null;
     const clipBlock = clip ? playerHtml('rdPlay', 'Your take', clip.measures.durationSec) + measuresHtml(clip.measures) + clipReviewHtml(rev)
       + '<div class="group"><label class="li tg"><span class="grow">Keep this clip on device (14 days)</span><input type="checkbox" id="keepClip" checked></label></div>' : '';
-    setRun('<h2 class="h-t">How smooth was that?</h2>' + clipBlock + rateHtml('r1', 'Rate your fluency, not your effort.', FLU) + techCheckHtml('read') + '<button type="button" class="btn btn-p" id="sub" disabled>Log it</button>');
+    setRun('<h2 class="h-t">How smooth was that?</h2>' + clipBlock + rateHtml('r1', 'Pick 1 to 5 to save (rate fluency, not effort).', FLU) + techCheckHtml('read') + '<button type="button" class="btn btn-p" id="sub" disabled>Log it</button>');
     if (clip) wirePlayer(runBody, 'rdPlay', clip);
     wireTechChecks(runBody);
     wireRate('r1', n => { sc = n; $('#sub').disabled = false; });
@@ -174,6 +254,11 @@ export function runRead(o) {
       const ticks = selectedTicks(runBody);
       if (clip && $('#keepClip') && $('#keepClip').checked) {
         await saveClip({kind:'drill', durationMs:clip.durationMs, bytes:clip.bytes, blob:clip.blob, mimeType:clip.mimeType, wpm:clip.measures.wpm, pauses:clip.measures.pauses, speakingSec:clip.measures.speakingSec, ticks, meta:P.t});
+      }
+      if (matchedWord) {
+        app.S.wordStats = app.S.wordStats || {};
+        const prev = app.S.wordStats[matchedWord] || {reps:0, smooth:0};
+        app.S.wordStats[matchedWord] = {reps:prev.reps + 1, smooth:prev.smooth + (sc >= 4 ? 1 : 0)};
       }
       const coach = coachRead(sc, wpm), onTarget = wpm === WPM[app.S.rung];
       let note = '';
@@ -186,7 +271,8 @@ export function runRead(o) {
       if (clip && rev) {
         app.S.lastReview = {wpm:clip.measures.wpm, pauses:clip.measures.pauses, easyOnsetPct:clip.measures.easyOnsetPct, nextAct:rev.next.act, nextVal:rev.next.val, nextLabel:rev.next.label, t:Date.now()};
       }
-      const res = award('read', {pts:{pace:5 + sc * 2, breath:2}, q:'read', score:sc, meta:P.t + ' at ' + wpm + ' wpm', extra:{ticks}});
+      const dsp = clip && clip.measures ? {wpm:clip.measures.wpm, pauses:clip.measures.pauses, easyOnsetPct:clip.measures.easyOnsetPct, speakingSec:clip.measures.speakingSec, energyLabel:clip.measures.energyLabel || 'Natural'} : null;
+      const res = award('read', {pts:{pace:5 + sc * 2, breath:2}, q:'read', score:sc, meta:P.t + ' at ' + wpm + ' wpm', extra:dsp ? {ticks, dsp} : {ticks}});
       const recAction = rev && !o.auto ? [{id:'recNext', label:'Next: ' + rev.next.label, fn:() => launchNext(rev.next)}] : [];
       resultScreen({lead:'You read “' + P.t + '” aloud at ' + wpm + ' words a minute.', lines:['Fluency ' + sc + ' of 5.'].concat(win, [coach], note ? [note] : []), res, type:'read', actions:o.auto ? [] : recAction.concat([{id:'again', label:'Another passage', fn:() => { wpm = WPM[app.S.rung]; setup(); }}])});
     };
@@ -203,7 +289,7 @@ export function runRaid(o) {
   const show = q => {
     setPartial(null);
     const pc = phoneticCue(q.L);
-    const cueBox = pc ? '<div class="ph-card"><span class="ph-k">' + esc(pc.group) + ' · ' + esc(pc.title) + '</span><p class="ds">' + esc(pc.cue) + '</p></div>' : '';
+    const cueBox = pc ? '<div class="ph-card"><span class="ph-k">' + esc(pc.title) + '</span><p class="ds">' + esc(pc.cue) + '</p></div>' : '';
     setRun('<div class="letter" aria-hidden="true">' + q.L + '</div><h2 class="h-t center">Words that start with ' + q.L + ': ' + esc(q.C.toLowerCase()) + '</h2><p class="note center">Say each word aloud and tap +1 as you go. Breathe in first and begin on the out-breath.</p>' + cueBox + (o.secs ? '' : '<div class="lab" id="secL">Round length</div>' + choiceRow('secs', [30, 45, 60], secs, v => v + ' s', 'Round length')) + '<button type="button" class="btn btn-p" id="go">Start the clock</button>');
     wireChoice('secs', v => { secs = Number(v); show(q); });
     $('#go').onclick = () => play(q);
@@ -255,14 +341,14 @@ export function runCold(boss, o) {
     $('#go').onclick = () => askOne(0);
   };
   const askOne = idx => {
-    const q = nextQuestion(), stall = shuffle(STALL).slice(0, 3), breathS = boss ? 3 : 5;
+    const q = nextQuestion(), ctxKey = q.ctx === 'phone' ? 'phone' : 'work', stall = shuffle(STALL_BY_CTX[ctxKey] || STALL).slice(0, 2), outline = OUTLINES_BY_CTX[ctxKey] || OUTLINES_BY_CTX.work, breathS = boss ? 3 : 5;
     let total = secs, rec = null, recording = false, captured = null;
     setDarkCover(false);
     setRun((boss ? '<p class="note num">Question ' + (idx + 1) + ' of 5</p>' : '') + '<h2 class="h-q">' + esc(q.t) + '</h2>' + (q.u ? '<p class="note">You may not know this one. Give a position, what you would check, and when you will confirm.</p>' : '')
-      + (app.S.showSkeleton ? '<div class="group outline" aria-label="Answer outline"><div class="li"><span><b>Position.</b> My recommendation is…</span></div><div class="li"><span><b>Because.</b> One or two reasons, one number if you have it.</span></div><div class="li"><span><b>Change.</b> I would revisit if…</span></div></div>' : '')
+      + (app.S.showSkeleton ? '<div class="group outline" aria-label="Answer outline">' + outline.map(([k, v]) => '<div class="li"><span><b>' + esc(k) + '</b> ' + esc(v) + '</span></div>').join('') + '</div>' : '')
       + '<div class="phaseline"><span id="phl">Breathe</span><span id="clk" class="num" role="timer" aria-live="off">' + (app.S.hideClock ? '' : breathS) + '</span></div>' + barId('tb')
       + (!boss ? '<canvas class="wave-cv" id="waveCv" width="300" height="44" hidden></canvas>' + onsetMeterHtml('onsetBox', true) + '<div class="rec-row"><button type="button" class="btn btn-s btn-sm" id="recBtn" aria-pressed="false">Record answer</button><span class="cap" id="recMsg" role="status">Optional · stays on device</span></div>' : '')
-      + '<div class="chips" aria-label="Phrases that buy a moment">' + stall.map(s => '<span class="chip">' + esc(s) + '</span>').join('') + '</div><div class="row"><button type="button" class="btn btn-p" id="done">' + (boss && idx < 4 ? 'Next question' : 'Done') + '</button><button type="button" class="btn btn-s" id="more" aria-label="Add 15 seconds">+15 s</button></div>');
+      + '<div class="starter-cues" aria-label="Phrases that buy a moment"><b>Phrases that buy a moment</b>' + stall.map(s => '<span>' + esc(s) + '</span>').join('') + '</div><div class="row"><button type="button" class="btn btn-p" id="done">' + (boss && idx < 4 ? 'Next question' : 'Done') + '</button><button type="button" class="btn btn-s" id="more" aria-label="Add 15 seconds">+15 s</button></div>');
     let t0 = performance.now(), phase = 'breath', finished = false;
     if (!boss && $('#recBtn')) {
       const recBtn = $('#recBtn'), recMsg = $('#recMsg'), waveCv = $('#waveCv'), onsetBox = $('#onsetBox');
@@ -307,7 +393,7 @@ export function runCold(boss, o) {
     const rev = clip ? buildClipReview(clip.measures, WPM[app.S.rung]) : null;
     const clipBlock = clip ? playerHtml('cdPlay', 'Your answer', clip.measures.durationSec) + measuresHtml(clip.measures) + clipReviewHtml(rev)
       + '<div class="group"><label class="li tg"><span class="grow">Keep this clip on device (14 days)</span><input type="checkbox" id="keepClip" checked></label></div>' : '';
-    setRun('<h2 class="h-t">' + (boss ? 'How did the round go?' : 'How did that go?') + '</h2>' + clipBlock + rateHtml('r1', 'Rate your fluency, not the quality of your answer.', FLU) + '<div class="group"><label class="li tg"><span class="grow">I led with a clear position</span><input type="checkbox" id="lead"></label><label class="li tg"><span class="grow">I stayed calm when I got stuck</span><input type="checkbox" id="calm"></label></div>' + (!boss ? techCheckHtml('cold') : '') + '<button type="button" class="btn btn-p" id="sub" disabled>Log it</button>');
+    setRun('<h2 class="h-t">' + (boss ? 'How did the round go?' : 'How did that go?') + '</h2>' + clipBlock + rateHtml('r1', 'Pick 1 to 5 to save (rate fluency, not answer quality).', FLU) + '<div class="group"><label class="li tg"><span class="grow">I led with a clear position</span><input type="checkbox" id="lead"></label><label class="li tg"><span class="grow">I stayed calm when I got stuck</span><input type="checkbox" id="calm"></label></div>' + (!boss ? techCheckHtml('cold') : '') + '<button type="button" class="btn btn-p" id="sub" disabled>Log it</button>');
     if (clip) wirePlayer(runBody, 'cdPlay', clip);
     wireTechChecks(runBody);
     wireRate('r1', n => { sc = n; $('#sub').disabled = false; });
@@ -325,7 +411,8 @@ export function runCold(boss, o) {
         if (clip && rev) {
           app.S.lastReview = {wpm:clip.measures.wpm, pauses:clip.measures.pauses, easyOnsetPct:clip.measures.easyOnsetPct, nextAct:rev.next.act, nextVal:rev.next.val, nextLabel:rev.next.label, t:Date.now()};
         }
-        const res = award('cold', {pts:{composure:4 + sc * 2 + (lead ? 2 : 0)}, q:'cold', score:sc, meta:'Practice question', extra:{ticks}});
+        const dsp = clip && clip.measures ? {wpm:clip.measures.wpm, pauses:clip.measures.pauses, easyOnsetPct:clip.measures.easyOnsetPct, speakingSec:clip.measures.speakingSec, energyLabel:clip.measures.energyLabel || 'Natural'} : null;
+        const res = award('cold', {pts:{composure:4 + sc * 2 + (lead ? 2 : 0)}, q:'cold', score:sc, meta:'Practice question', extra:dsp ? {ticks, dsp} : {ticks}});
         const recAction = rev && !o.auto ? [{id:'recNext', label:'Next: ' + rev.next.label, fn:() => launchNext(rev.next)}] : [];
         resultScreen({lead:'You answered a question you had not seen.', lines:['Fluency ' + sc + ' of 5.', coach], res, type:'cold', actions:o.auto ? [] : recAction.concat([{id:'again', label:'Next question', fn:() => askOne(0)}])});
       }
@@ -338,17 +425,59 @@ export function runCold(boss, o) {
 export function runRitual() {
   openRun('I’m about to speak');
   const t0 = performance.now();
-  let step = 1;
+  let step = 1, editingOp = false;
+  const activeOp = () => {
+    const k = app.S.ctxKey || 'work';
+    const ops = app.S.openers || {};
+    return ops[k] || app.S.opener || OPENERS_DEFAULT.work.line;
+  };
   setPartial(() => (step >= 3 || (performance.now() - t0) >= 60000) ? {type:'ritual', opts:{pts:{breath:3, composure:3}, q:'ritual', meta:'I’m about to speak'}, say:'The breathing you did still counts', lead:'You ended early. The breathing you did counts.'} : null);
-  const s1 = () => tidePacer({title:'Three slow sighs', head:'<p class="note">Two breaths in through the nose, then a long breath out through the mouth.</p>', phases:SIGH, cycles:3, onDone:s2});
-  const s2 = () => { step = 2; tidePacer({title:'Your opening line', head:'<p class="note">Breathe in, then say it softly on the out-breath. Twice.</p>', phases:[BREATH_IN(3), {w:'Say it now', s:7, to:LOW, cue:'out'}], cycles:2, say:() => app.S.opener, onDone:s3}); };
+  const finishRitual = () => {
+    const res = award('ritual', {pts:{breath:3, composure:3}, q:'ritual', meta:'I’m about to speak'});
+    resultScreen({lead:'You are ready to speak.', lines:['Go in with your opening line. A pause is fine.', 'You can change opening lines anytime on the line card or in Settings.'], res, type:'ritual'});
+  };
+  const s1 = () => tidePacer({title:'Three slow sighs', head:'<p class="note">Two breaths in through the nose, then a long breath out through the mouth.</p>', phases:SIGH, cycles:3, skipLabel:'Skip to opening line', onSkip:s2, onDone:s2});
+  const s2 = () => { step = 2; tidePacer({title:'Your opening line', head:'<p class="note">Breathe in, then say it softly on the out-breath. Twice.</p>', phases:[BREATH_IN(3), {w:'Say it now', s:7, to:LOW, cue:'out'}], cycles:2, say:activeOp, skipLabel:'Go to first sentence', onSkip:s3, onDone:s3}); };
   const s3 = () => {
     step = 3;
-    setRun('<h2 class="h-t">Say your first sentence</h2><p class="note">Breathe in, then start softly as you breathe out. Say, out loud, the first thing you will say on the call or in the meeting.</p><div class="stack thumb"><button type="button" class="btn btn-p" id="done">I said it</button></div>');
-    $('#done').onclick = () => {
-      const res = award('ritual', {pts:{breath:3, composure:3}, q:'ritual', meta:'I’m about to speak'});
-      resultScreen({lead:'You are ready to speak.', lines:['Go in with your opening line. A pause is fine.', 'You can change the opening line in Settings.'], res, type:'ritual'});
+    const k = app.S.ctxKey || 'work';
+    const opLine = activeOp();
+    const pills = Object.keys(OPENERS_DEFAULT).map(key => '<button type="button" class="ctx-pill light" data-rctx="' + key + '" aria-pressed="' + (k === key) + '">' + esc(OPENERS_DEFAULT[key].label) + '</button>').join('');
+    const editBox = editingOp
+      ? '<div class="field" style="padding:8px 0 0;border:0"><input type="text" id="opEditIn" maxlength="200" value="' + esc(opLine) + '"><div class="row" style="margin-top:6px"><button type="button" class="btn btn-s btn-sm" id="opSaveBtn">Save line</button></div></div>'
+      : '<p class="sample-text" id="opDisplay">“' + esc(opLine) + '”</p><div style="display:flex;justify-content:flex-end"><button type="button" class="lnk lnk-clean" id="editOpener" style="min-height:36px">Edit line</button></div>';
+    setRun('<h2 class="h-t">Say your first sentence</h2>'
+      + '<p class="note">Breathe in, then start softly as you breathe out. Say the first thing you will say on the call or in the meeting.</p>'
+      + '<div class="ctx-row" role="group" aria-label="Situation">' + pills + '</div>'
+      + '<div class="sample-card"><span class="sample-k">Your opening line · ' + esc(OPENERS_DEFAULT[k].label) + '</span>' + editBox + '</div>'
+      + '<div class="stack thumb"><button type="button" class="btn btn-p" id="done">I said it</button><button type="button" class="btn btn-s" id="followBtn">Practice a follow-up</button></div>');
+    $$('[data-rctx]', runBody).forEach(b => {
+      b.onclick = () => { app.S.ctxKey = b.getAttribute('data-rctx'); editingOp = false; save(); s3(); };
+    });
+    if ($('#editOpener')) $('#editOpener').onclick = () => { editingOp = true; s3(); };
+    if ($('#opSaveBtn')) $('#opSaveBtn').onclick = () => {
+      const val = ($('#opEditIn').value || '').trim().slice(0, 200);
+      if (val) {
+        app.S.openers = app.S.openers || {};
+        app.S.openers[k] = val;
+        if (k === 'work') app.S.opener = val;
+        save();
+      }
+      editingOp = false; s3();
     };
+    $('#followBtn').onclick = s4;
+    $('#done').onclick = finishRitual;
+  };
+  const s4 = () => {
+    step = 4;
+    const k = app.S.ctxKey || 'work';
+    const meta = OPENERS_DEFAULT[k] || OPENERS_DEFAULT.work;
+    setRun('<div class="glass-panel" style="background:var(--bg-group);border:1px solid var(--sep)"><span class="tailor-tag light">Practice follow-up · ' + esc(meta.label) + '</span>'
+      + '<h2 class="h-t" style="margin-top:4px">“' + esc(meta.followUp) + '”</h2>'
+      + '<p class="note">Pause 1 second, breathe out, then answer aloud in one calm sentence.</p></div>'
+      + '<div class="starter-cues"><b>Phrases if you need a second</b>' + meta.stalls.map(s => '<span>' + esc(s) + '</span>').join('') + '</div>'
+      + '<div class="stack thumb"><button type="button" class="btn btn-p" id="done">I’m ready, finish</button></div>');
+    $('#done').onclick = finishRitual;
   };
   s1();
 }
@@ -430,11 +559,11 @@ function recordBaselineStep(opts) {
     ? words.map(w => '<span class="w' + (/[,;:]$/.test(w) ? ' c' : '') + (/[.?!]$/.test(w) ? ' s' : '') + '">' + esc(w) + '</span>').join(' ')
     : esc(BASELINE_PASSAGE.x);
   setRun('<h2 class="h-t">' + esc(opts.title) + '</h2><p class="note">' + esc(opts.sub) + '</p>'
-    + '<div class="glass-panel"><div class="reader">' + textHtml + '</div>'
-    + '<canvas class="wave-cv" id="waveCv" width="300" height="48"></canvas>'
+    + '<div class="glass-panel proof-panel"><div class="reader">' + textHtml + '</div>'
+    + '<canvas class="wave-cv" id="waveCv" width="300" height="36"></canvas>'
     + onsetMeterHtml('onsetBox', false)
     + '<p class="cap" id="recMsg" role="status">Tap Record when you are ready. Recordings never leave this device.</p></div>'
-    + '<div class="stack thumb"><button type="button" class="btn btn-p" id="recGo">Record (~20 s)</button>'
+    + '<div class="stack thumb proof-thumb"><button type="button" class="btn btn-p" id="recGo">Record (~20 s)</button>'
     + (opts.onSkip ? '<button type="button" class="lnk" id="recSkip">Skip recording</button>' : '') + '</div>');
   const btn = $('#recGo'), msg = $('#recMsg'), waveCv = $('#waveCv'), onsetBox = $('#onsetBox');
   if (opts.onSkip && $('#recSkip')) $('#recSkip').onclick = () => { if (rec) rec.cancel(); setDarkCover(false); opts.onSkip(); };
@@ -488,7 +617,7 @@ export function runProof() {
     setSteps(pSteps, 2);
     recordBaselineStep({
       title:'3 of 3 · Paced re-read',
-      sub:'Read the exact same passage aloud now. Start each phrase softly and pause at each ▾ mark.',
+      sub:'Read the exact same passage aloud now. Start each phrase softly and pause at each | mark.',
       marks:true,
       onDone:clip => { pacedClip = clip; setSteps(null); compare(); }
     });
@@ -555,11 +684,36 @@ export async function runReeval() {
   });
 }
 
+/* ---------- Stuck-word recovery (Speech modification strategies) ---------- */
+export function runMod(id) {
+  const m = MOD_DRILLS.find(x => x.id === id) || MOD_DRILLS[0];
+  openRun(m.title);
+  let demoHandle = null;
+  T.onClear(() => { if (demoHandle) { demoHandle.stop(); demoHandle = null; } });
+  setRun('<h2 class="h-t">' + esc(m.title) + '</h2>'
+    + '<p class="note">' + esc(m.sub) + '</p>'
+    + '<div class="sample-card"><span class="sample-k">Say this sentence aloud</span><p class="sample-text">“' + esc(m.sample) + '”</p></div>'
+    + '<div class="demo-card"><div class="demo-row"><button type="button" class="demo-play" id="modCue" aria-label="Play calm release cue">▶</button><div class="demo-meta"><b>Hear calm release cue (0:04)</b><span class="cap">Pause, soften contact, then glide forward.</span></div></div></div>'
+    + '<div class="step-cards">' + m.steps.map((st, i) => '<div class="step-card-item"><span class="step-num">' + (i + 1) + '</span><span class="ds" style="color:var(--label)">' + esc(st) + '</span></div>').join('') + '</div>'
+    + '<div class="stack thumb"><button type="button" class="btn btn-p" id="modDone">I tried this aloud</button></div>');
+  $('#modCue').onclick = () => {
+    if (demoHandle) demoHandle.stop();
+    demoHandle = playSoftStartDemo(4);
+    toast('Playing calm release cue');
+  };
+  $('#modDone').onclick = () => {
+    app.S.modDone = app.S.modDone || {ease:0, pause:0, bounce:0};
+    app.S.modDone[m.id] = (app.S.modDone[m.id] || 0) + 1;
+    const res = award('read', {pts:{pace:4, composure:4}, q:'read', meta:'Stuck-word recovery: ' + m.title});
+    resultScreen({lead:'You practised ' + m.title.toLowerCase() + '.', lines:['Each calm reset teaches your mouth and breath that tension passes.'], res, type:'read'});
+  };
+}
+
 /* ---------- sessions from Home ---------- */
 export const DRILLS = {breath:runBreath, read:runRead, raid:runRaid, raid30:o => runRaid(Object.assign({secs:30}, o)), cold:o => runCold(false, o)};
-/* Daily session: 1 minute of breath, one speaking drill that rotates by day, then one practice question. */
+/* Daily 5-min practice: 1 minute of breath + 1 rotating speaking drill (exact 2 steps). */
 export const sessionDrill = () => ['read', 'raid', 'cold'][dayNum(dstr()) % 3];
-export const SESSION = () => ['breath', sessionDrill(), 'cold'];
+export const SESSION = () => ['breath', sessionDrill()];
 export const SHORT = () => ['breath', 'raid30'];
 export function startRun(list, label) {
   RUN.active = true; RUN.label = label; RUN.q = list.slice(); RUN.n = list.length; RUN.i = 0;

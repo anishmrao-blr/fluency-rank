@@ -56,11 +56,12 @@ const dayIdx=()=>{const p=ds(new Date()).split('-').map(Number);return Math.roun
     const w=await boot();const k=kit(w);await sleep(50);
     const {$,$$,click,adv,st,body,tab,view,named,settings,key,d}=k;
     assert(view().includes('Today')&&view().includes('Today 0 of 2'),'Home shows the large title and Today 0 of 2');
-    assert(view().includes('This week 0 of 5')&&!view().includes('Best run'),'Home shows the quiet numbers row, with no best run before there is one');
+    assert(view().includes('Steady breath and speech practice'),'Home shows 1-line identity subtitle');
+    assert(view().includes('Weekly goal: 0 of 5 days')&&!view().includes('Best run'),'Home shows the quiet numbers row, with no best run before there is one');
     assert($$('#view .wd').length===7,'week strip has 7 days');
-    assert($('[data-act="session"]').textContent==='Start daily session · 5 min','primary button is the daily session');
-    assert($('[data-act="speak"]').textContent==='I’m about to speak','secondary button is I am about to speak');
-    assert($('[data-act="short"]').textContent==='Low energy? Short version','short version link');
+    assert($('[data-act="session"]').textContent==='Start daily practice · 5 min','primary button is the daily practice');
+    assert($('[data-act="speak"]').textContent==='I’m about to speak · 90s','secondary button is I am about to speak');
+    assert($('[data-act="short"]').textContent==='Short on time? 2-min reset','short version link');
     assert(!/XP|Rank|Level/.test(view()),'Home contains no XP, Rank or Level text');
     assert(!/energy scale|Fresh|Spent/.test(view())&&!$('[data-act="energy"]'),'no energy scale on Home');
     assert($('#tabs [data-v="home"]').getAttribute('aria-current')==='page','Home tab marked current');
@@ -143,7 +144,7 @@ const dayIdx=()=>{const p=ds(new Date()).split('-').map(Number);return Math.roun
     assert(s.streak===1&&s.daily.breath===1&&s.daily.breathDone&&Object.keys(s.days).length===1,'practice day, streak and mosaic credited');
     assert(s.stats.breath>=12,'breath stat gained');
     tab('home');
-    assert(view().includes('Today 1 of 2')&&view().includes('This week 1 of 5 · Best run 1'),'Home shows today 1 of 2 and the week');
+    assert(view().includes('Today 1 of 2')&&view().includes('Weekly goal: 1 of 5 days · Best run 1'),'Home shows today 1 of 2 and the week');
     assert(k.$$('.wd.n1').length===1,'week strip shows a half-height mark for one item');
 
     // read aloud
@@ -394,7 +395,7 @@ const dayIdx=()=>{const p=ds(new Date()).split('-').map(Number);return Math.roun
     tab('home');
     assert($$('.goal-bar i').length===2&&$$('.goal-bar i.on').length===0,'Home renders 2-segment Goal-Gradient bar');
     click($('[data-act="session"]'));
-    assert(!$('#runSteps').hidden&&$$('#runSteps li').length===3&&$$('#runSteps li.now').length===1,'Daily session shows 3-step connected tracker');
+    assert(!$('#runSteps').hidden&&$$('#runSteps li').length===2&&$$('#runSteps li.now').length===1,'Daily session shows 2-step connected tracker');
     click($('#end'));click($('#endYes'));adv(400);
 
     // Settings: contexts, feared words, name, custom question & passage
@@ -458,27 +459,25 @@ const dayIdx=()=>{const p=ds(new Date()).split('-').map(Number);return Math.roun
     done();
   }
 
-  /* ---------- daily session and short version ---------- */
+  /* ---------- daily session (2 steps) and short version ---------- */
   {
     const w=await boot();const k=kit(w);await sleep(50);
-    const {$,click,adv,st,body,rate,tab,done}=k;
+    const {$,click,adv,st,body,rate,done}=k;
     click($('[data-act="session"]'));
-    assert($('#runTitle').textContent==='Daily session · 1 of 3','daily session starts with breath');
+    assert($('#runTitle').textContent==='Daily session · 1 of 2','daily session starts with breath (step 1 of 2)');
     adv(61000);
     const drill=['read','raid','cold'][dayIdx()],names={read:'Read aloud',raid:'Word warm-up',cold:'Practice question'};
     assert($('#nextb')&&$('#nextb').textContent==='Next: '+names[drill],'session offers today’s rotating drill');
     click($('#nextb'));
-    assert($('#runTitle').textContent==='Daily session · 2 of 3','second step');
+    assert($('#runTitle').textContent==='Daily session · 2 of 2','second step completes daily session');
     if(drill==='read'){adv(150000);rate(3);click($('#sub'));}
     else if(drill==='raid'){click($('#go'));adv(46000);}
     else {click($('#done'));rate(3);click($('#sub'));}
-    assert($('#nextb').textContent==='Next: Practice question','session ends with a practice question');
-    click($('#nextb'));click($('#done'));rate(4);click($('#sub'));
-    assert(body().includes('That is today’s session done.')&&!$('#nextb'),'session completes');
+    assert(body().includes('That is today’s session done.')&&!$('#nextb'),'2-step daily session completes');
     done();
     let s=st();
-    assert(s.daily.cleared===true&&s.daily.breathDone&&s.daily.speakDone&&s.daily.breath===1&&s.daily.cold>=1,'daily session completes the Daily Quest');
-    assert(s.log.length===3,'three items logged');
+    assert(s.daily.cleared===true&&s.daily.breathDone&&s.daily.speakDone&&s.daily.breath===1,'daily session completes the Daily Quest');
+    assert(s.log.length===2,'two items logged for 2-step daily session');
 
     click($('[data-act="short"]'));
     assert($('#runTitle').textContent==='Short version · 1 of 2','short version starts with breath');
@@ -489,13 +488,13 @@ const dayIdx=()=>{const p=ds(new Date()).split('-').map(Number);return Math.roun
     click($('#go'));adv(31000);
     assert(body().includes('in 30 seconds')&&body().includes('That is today’s session done.'),'short version is a 30 second warm-up');
     done();
-    s=st();assert(s.log.length===5&&s.daily.raid>=1,'short version logged');
+    s=st();assert(s.log.length===4&&s.daily.raid>=1,'short version logged');
     // End part-way through a session keeps what was finished
     click($('[data-act="session"]'));adv(61000);click($('#nextb'));
     click($('#end'));
     assert(k.foot().includes('What you finished earlier is saved.'),'End mid-session says finished items are saved');
     click($('#endYes'));adv(400);
-    assert($('#run').hidden&&st().log.length===6,'ending mid-session keeps the breath already logged');
+    assert($('#run').hidden&&st().log.length===5,'ending mid-session keeps the breath already logged');
   }
 
   /* ---------- Challenge round appears at Rank D ---------- */
@@ -542,7 +541,7 @@ const dayIdx=()=>{const p=ds(new Date()).split('-').map(Number);return Math.roun
     const now=new Date(),mon=new Date(now);mon.setDate(now.getDate()-((now.getDay()+6)%7));
     const days={};for(let i=0;i<7&&Object.keys(days).length<4;i++){const x=new Date(mon);x.setDate(mon.getDate()+i);if(ds(x)!==ds(now))days[ds(x)]={n:1,e:3};}
     const w=await boot({v:3,xp:100,days,updatedAt:1});const k=kit(w);await sleep(50);
-    assert(k.view().includes('This week 4 of 5'),'Home counts this week');
+    assert(k.view().includes('Weekly goal: 4 of 5 days'),'Home counts this week');
     k.tab('breathe');k.click(k.$('[data-act="breath"]'));k.click(k.$('#go'));k.adv(181000);
     assert(k.body().includes('[Weekly goal met] +60 XP and a shield'),'fifth practice day this week shows the weekly notice');
     k.done();
@@ -586,6 +585,61 @@ const dayIdx=()=>{const p=ds(new Date()).split('-').map(Number);return Math.roun
     w.claude={use:async n=>n==='user'?{id:async()=>'u1'}:{doc:p=>({get:async()=>({exists:true,data:()=>({v:2,xp:900,updatedAt:500})}),set:async()=>{}})}};
     await sleep(50);
     assert(true,'shim present without crashing');
+  }
+
+  /* ---------- v23 features: skip sigh + opener + follow-up, stuck-word recovery, tough words, check-ins, DSP log ---------- */
+  {
+    const w=await boot({v:3,xp:0,contexts:['phone'],fearedWords:['schedule'],hard:'BS',updatedAt:1});const k=kit(w);await sleep(50);
+    const {$,$$,click,adv,st,body,tab,view,done,rate}=k;
+
+    // 1. Pre-call skip + visible opener + inline switch + follow-up
+    click($('[data-act="speak"]'));
+    assert(!!$('#tpSkip'),'sigh screen offers Skip to opening line');
+    click($('#tpSkip'));
+    assert(body().includes('Your opening line'),'Skip jumps straight to opening line');
+    adv(20500);
+    assert(body().includes('Say your first sentence')&&$('#opDisplay').textContent.includes('headline'),'Step 3 shows visible opening line');
+    click($('[data-rctx="phone"]'));
+    assert(st().ctxKey==='phone'&&$('#opDisplay').textContent.includes('appointment'),'inline context switch updates opening line');
+    click($('#followBtn'));
+    assert(body().includes('Practice follow-up')&&body().includes('Phrases if you need a second'),'Practice a follow-up reveals starter cues');
+    click($('#done'));
+    done();
+
+    // 2. Read aloud: compact passage picker, playable 10s demo, no clinical labels, live dock
+    tab('gates');
+    assert(view().includes('Stuck-word recovery'),'Speak tab includes Stuck-word recovery section');
+    click($('[data-act="read"]'));
+    assert(!!$('#demoPlay')&&$$('[data-ch="ps"]').length>=1,'Read aloud setup shows 10s soft-start demo and compact passage picker');
+    assert(!/Bilabial stop|Fricative/i.test(body()),'no clinical phonetic labels leak to user');
+    click($('#go'));
+    assert(!!$('#pauseBtn')&&!!$('#dafBtn')&&!!$('#pDown')&&!!$('#pUp'),'live reading dock has pace +/-10, pause, and Echo aid');
+    click($('#end'));click($('#endYes'));adv(400);
+
+    // 3. Phone prompt in Practice questions uses Phone outline and zero duplicate position check
+    tab('gates');click($('[data-act="cold"]'));click($('#go'));
+    assert(body().includes('Who you are.')&&!body().includes('Position.'),'phone prompt uses context-matched phone outline');
+    adv(6000);click($('#done'));
+    assert($$('.chk-chip').every(c=>!c.textContent.includes('Led with a clear position')),'no duplicate position check in cold checklist');
+    rate(4);$('#lead').checked=true;click($('#sub'));done();
+
+    // 4. Stuck-word recovery drill
+    tab('gates');click($('[data-act="mod"][data-v="ease"]'));
+    assert(body().includes('Ease out gently')&&body().includes('updated schedule'),'Stuck-word recovery renders sample sentence');
+    click($('#modDone'));done();
+    assert(st().modDone.ease===1,'Stuck-word recovery completion persisted');
+
+    // 5. Progress: tough words add + monthly check-in + Voice energy in buildClipReview
+    const Rec=w.__mod('js/recorder.js');
+    const rev=Rec.buildClipReview({speakingSec:10,pauses:1,wpm:95,easyOnsetPct:80,energyLabel:'Natural'},100);
+    assert(rev.rows.some(r=>r.k==='Voice energy'&&r.badge==='Natural'),'buildClipReview includes Voice energy row');
+
+    tab('progress');
+    assert(view().includes('Your tough words')&&view().includes('Monthly speaking ease check-in'),'Progress shows adult tracking sections');
+    $('#newToughWord').value='presentation';click($('[data-act="addToughWord"]'));
+    assert(st().fearedWords.includes('presentation'),'addToughWord appends to fearedWords');
+    click($('[data-act="saveCheckin"]'));
+    assert(st().checkins.length===1,'saveCheckin persists monthly ease check-in');
   }
 
   console.log('\n'+(fails?fails+' FAILED':'ALL PASSED'));

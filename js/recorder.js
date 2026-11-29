@@ -146,7 +146,7 @@ export function isSoftOnset(onsetSlice) {
 
 export function analyzeSamples(samples, sampleRate, wordCount) {
   if (!samples || !samples.length || !sampleRate) {
-    return {durationSec:0, speakingSec:0, pauses:0, wpm:null, onsets:0, easyOnsetPct:null};
+    return {durationSec:0, speakingSec:0, pauses:0, wpm:null, onsets:0, easyOnsetPct:null, energyLabel:'Natural'};
   }
   const win = Math.max(1, Math.floor(sampleRate * 0.05)); // 50 ms frame
   const frames = [];
@@ -163,12 +163,13 @@ export function analyzeFrames(rmsFrames, frameSec, wordCount) {
   const dt = frameSec || 0.05;
   const n = (rmsFrames && rmsFrames.length) || 0;
   const durationSec = +(n * dt).toFixed(1);
-  if (!n) return {durationSec:0, speakingSec:0, pauses:0, wpm:null, onsets:0, easyOnsetPct:null};
+  if (!n) return {durationSec:0, speakingSec:0, pauses:0, wpm:null, onsets:0, easyOnsetPct:null, energyLabel:'Natural'};
   const thresh = 0.02;
   const onsetGapFrames = Math.max(1, Math.round(0.15 / dt));
   const onsetWin = Math.max(2, Math.min(5, Math.round(0.15 / dt)));
   let speakingFrames = 0, pauses = 0, seenSpeech = false, silentRun = onsetGapFrames;
   let onsets = 0, softOnsets = 0;
+  const activeVals = [];
   for (let i = 0; i < n; i++) {
     if (rmsFrames[i] >= thresh) {
       if (seenSpeech && silentRun * dt >= 1.0) pauses++;
@@ -179,14 +180,22 @@ export function analyzeFrames(rmsFrames, frameSec, wordCount) {
       seenSpeech = true;
       silentRun = 0;
       speakingFrames++;
+      activeVals.push(rmsFrames[i]);
     } else {
       silentRun++;
     }
   }
+  let energyLabel = 'Natural';
+  if (activeVals.length >= 4) {
+    const mean = activeVals.reduce((a, b) => a + b, 0) / activeVals.length;
+    const variance = activeVals.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / activeVals.length;
+    const std = Math.sqrt(variance);
+    if (std / Math.max(mean, 0.001) < 0.18) energyLabel = 'Even';
+  }
   const speakingSec = +(speakingFrames * dt).toFixed(1);
   const wpm = wordCount > 0 && durationSec >= 2 ? Math.round(wordCount / (durationSec / 60)) : null;
   const easyOnsetPct = onsets > 0 ? Math.round((softOnsets / onsets) * 100) : null;
-  return {durationSec, speakingSec, pauses, wpm, onsets, easyOnsetPct};
+  return {durationSec, speakingSec, pauses, wpm, onsets, easyOnsetPct, energyLabel};
 }
 
 export function onsetMeterHtml(id, hidden) {
@@ -202,15 +211,15 @@ export function measuresHtml(m) {
     + '<div class="m-grid m4">'
     + '<div class="m-cell"><span class="m-k">Speaking time</span><b class="m-v num">' + esc(String(m.speakingSec)) + ' s</b></div>'
     + '<div class="m-cell"><span class="m-k">Pauses &gt; 1s</span><b class="m-v num">' + esc(String(m.pauses)) + '</b></div>'
-    + '<div class="m-cell"><span class="m-k">Pace</span><b class="m-v num">' + (m.wpm != null ? m.wpm + ' wpm' : '—') + '</b></div>'
-    + '<div class="m-cell"><span class="m-k">Soft starts</span><b class="m-v num">' + (m.easyOnsetPct != null ? m.easyOnsetPct + '%' : '—') + '</b></div>'
+    + '<div class="m-cell"><span class="m-k">Pace</span><b class="m-v num">' + (m.wpm != null ? m.wpm + ' wpm' : '-') + '</b></div>'
+    + '<div class="m-cell"><span class="m-k">Soft starts</span><b class="m-v num">' + (m.easyOnsetPct != null ? m.easyOnsetPct + '%' : '-') + '</b></div>'
     + '</div>'
     + '<p class="cap">These measure pace and pauses, not stammering. Soft starts track volume ramp only.</p>'
     + '</div>';
 }
 
 /* ---------- On-Device Audio Clip Scorecard & Next-Drill Recommender ----------
-   Pure, challengeable breakdown of a recorded clip (Pace, Soft starts, Pauses)
+   Pure, challengeable breakdown of a recorded clip (Pace, Soft starts, Pauses, Voice energy)
    plus a concrete next drill based on whichever signal needs support most. */
 export function buildClipReview(m, targetWpm) {
   if (!m) return null;
@@ -244,14 +253,23 @@ export function buildClipReview(m, targetWpm) {
     }
   }
 
-  /* 3. Pauses & flow */
+  /* 3. Pauses & flow (always calm framing; pauses are never penalized) */
   if (m.pauses <= 1) {
-    rows.push({k:'Pauses', level:'steady', badge:'Steady', note:m.pauses + ' pause >1s.'});
+    rows.push({k:'Pauses', level:'steady', badge:'Calm', note:m.pauses + ' pause >1s. Pauses are never penalized.'});
   } else if (m.pauses <= 3) {
-    rows.push({k:'Pauses', level:'watch', badge:'Watch', note:m.pauses + ' pauses >1s. Shorter phrases keep airflow steady.'});
+    rows.push({k:'Pauses', level:'watch', badge:'Logged', note:m.pauses + ' pauses >1s. Shorter phrases keep airflow steady. Never penalized.'});
   } else {
-    rows.push({k:'Pauses', level:'focus', badge:'Focus', note:m.pauses + ' pauses >1s. Pause to exhale rather than pushing through.'});
+    rows.push({k:'Pauses', level:'focus', badge:'Focus', note:m.pauses + ' pauses >1s. Pause to exhale rather than pushing through. Never penalized.'});
   }
+
+  /* 4. Voice energy */
+  const eLab = m.energyLabel === 'Even' ? 'Even' : 'Natural';
+  rows.push({
+    k:'Voice energy',
+    level:'steady',
+    badge:eLab,
+    note:eLab === 'Even' ? 'Steady, even volume across phrases. Vary emphasis slightly for warmth.' : 'Natural volume variation across phrases.'
+  });
 
   /* Concrete next drill recommendation */
   let next;

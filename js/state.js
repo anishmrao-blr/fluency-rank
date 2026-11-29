@@ -1,5 +1,5 @@
 import {$, num, int, isDate} from './util.js';
-import {STAT_KEYS, TYPE_N, WPM, ANCHORS, DEFAULT_OPENER, TITLES, CONTEXTS} from './content.js';
+import {STAT_KEYS, TYPE_N, WPM, ANCHORS, DEFAULT_OPENER, OPENERS_DEFAULT, TITLES, CONTEXTS} from './content.js';
 import {parseFearedWords, parseName} from './personal.js';
 import {rollDay, earnedTitles} from './rules.js';
 import {renderAll} from './views.js';
@@ -11,7 +11,9 @@ export const fresh = () => ({
   v:3, xp:0, stats:{breath:0, pace:0, retrieval:0, composure:0, resilience:0},
   streak:0, best:0, shields:0, lastDay:null, energy:3,
   hard:'', userName:'', fearedWords:[], contexts:['work', 'phone'], customPassages:[], customQuestions:[],
-  opener:DEFAULT_OPENER, showSkeleton:true, hideClock:false, sound:true, ambient:true, voice:false,
+  opener:DEFAULT_OPENER, openers:{work:DEFAULT_OPENER, phone:OPENERS_DEFAULT.phone.line, pushback:OPENERS_DEFAULT.pushback.line}, ctxKey:'work',
+  echoOn:false, echoMs:65, echoPitch:0, wordStats:{}, checkins:[], modDone:{ease:0, pause:0, bounce:0},
+  showSkeleton:true, hideClock:false, sound:true, ambient:true, voice:false,
   breathMins:3, pacerStyle:'bloom', customBreath:{inS:4, hold1:0, outS:6, hold2:0},
   proofDone:false, proofColdId:'', proofPacedId:'', proofColdRate:null, proofPacedRate:null,
   proofColdMeta:null, proofPacedMeta:null, lastReeval:'', reevalId:'', reevalRate:null, reevalMeta:null, lastReview:null,
@@ -43,6 +45,34 @@ export function sanitize(o) {
   s.customPassages = (Array.isArray(o.customPassages) ? o.customPassages : []).filter(p => p && typeof p.t === 'string' && typeof p.x === 'string').slice(0, 15).map(p => ({t:p.t.trim().slice(0, 80), x:p.x.trim().slice(0, 800)})).filter(p => p.t && p.x);
   s.customQuestions = (Array.isArray(o.customQuestions) ? o.customQuestions : []).filter(q => q && typeof q.t === 'string').slice(0, 30).map(q => ({t:q.t.trim().slice(0, 200)})).filter(q => q.t);
   s.opener = String(o.opener || '').slice(0, 200).trim() || DEFAULT_OPENER;
+  const ops = o.openers && typeof o.openers === 'object' ? o.openers : {};
+  s.openers = {
+    work: String(ops.work || s.opener || DEFAULT_OPENER).slice(0, 200).trim() || DEFAULT_OPENER,
+    phone: String(ops.phone || OPENERS_DEFAULT.phone.line).slice(0, 200).trim() || OPENERS_DEFAULT.phone.line,
+    pushback: String(ops.pushback || OPENERS_DEFAULT.pushback.line).slice(0, 200).trim() || OPENERS_DEFAULT.pushback.line
+  };
+  s.opener = s.openers.work;
+  s.ctxKey = ['work', 'phone', 'pushback'].indexOf(o.ctxKey) >= 0 ? o.ctxKey : 'work';
+  s.echoOn = o.echoOn === true;
+  s.echoMs = int(o.echoMs, 65, 40, 200);
+  s.echoPitch = int(o.echoPitch, 0, -6, 6);
+  if (o.wordStats && typeof o.wordStats === 'object') {
+    Object.keys(o.wordStats).slice(0, 30).forEach(k => {
+      const clean = String(k || '').trim().toLowerCase().slice(0, 32);
+      const ws = o.wordStats[k];
+      if (clean && ws && typeof ws === 'object') {
+        s.wordStats[clean] = {reps:int(ws.reps, 0, 0, 9999), smooth:int(ws.smooth, 0, 0, 9999)};
+      }
+    });
+  }
+  s.checkins = (Array.isArray(o.checkins) ? o.checkins : []).filter(c => c && typeof c === 'object').slice(-24).map(c => ({
+    label: String(c.label || '').trim().slice(0, 16) || 'Now',
+    date: isDate(c.date) ? c.date : '',
+    avoid: int(c.avoid, 3, 1, 5),
+    tens: int(c.tens, 3, 1, 5)
+  }));
+  const md = o.modDone && typeof o.modDone === 'object' ? o.modDone : {};
+  s.modDone = {ease:int(md.ease, 0, 0, 999), pause:int(md.pause, 0, 0, 999), bounce:int(md.bounce, 0, 0, 999)};
   s.showSkeleton = o.showSkeleton !== false;
   s.hideClock = o.hideClock === true;
   s.sound = o.sound !== false;
@@ -115,7 +145,14 @@ export function sanitize(o) {
     chance: e.chance == null ? null : int(e.chance, 0, 0, 100),
     bad: e.bad == null ? null : int(e.bad, 0, 0, 2),
     mid: typeof e.mid === 'string' && /^m\d$/.test(e.mid) ? e.mid : '',
-    ticks: Array.isArray(e.ticks) ? e.ticks.filter(x => typeof x === 'string').slice(0, 6).map(x => x.slice(0, 80)) : []
+    ticks: Array.isArray(e.ticks) ? e.ticks.filter(x => typeof x === 'string').slice(0, 6).map(x => x.slice(0, 80)) : [],
+    dsp: e.dsp && typeof e.dsp === 'object' ? {
+      wpm: e.dsp.wpm == null ? null : int(e.dsp.wpm, 0, 0, 300),
+      pauses: int(e.dsp.pauses, 0, 0, 99),
+      easyOnsetPct: e.dsp.easyOnsetPct == null ? null : int(e.dsp.easyOnsetPct, 0, 0, 100),
+      speakingSec: num(e.dsp.speakingSec, 0, 0, 600),
+      energyLabel: e.dsp.energyLabel === 'Even' ? 'Even' : 'Natural'
+    } : null
   }));
   const had = Array.isArray(o.titles) ? o.titles : [], migrated = Number(o.v) >= 3 ? [] : earnedTitles(s);
   s.titles = TITLES.map(t => t.id).filter(id => had.indexOf(id) >= 0 || migrated.indexOf(id) >= 0);

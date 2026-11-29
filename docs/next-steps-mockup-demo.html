@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#F5F5F2">
+<title>Finetune · Next Steps Interactive Prototype (v22 vs v23)</title>
+<link rel="icon" href="../icons/icon-180.png">
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../css/app.css">
+<style>
+  /* Scoped prototype controls & v23 additions (all compliant with Modified Sanctuary Voice + anti-slop rules) */
+  .diff-bar{position:sticky;top:0;z-index:15;background:rgba(245,245,242,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--sep);padding:6px calc(12px + env(safe-area-inset-right)) 6px calc(12px + env(safe-area-inset-left))}
+  .diff-in{max-width:560px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .diff-seg{display:inline-flex;gap:2px;padding:2px;border-radius:10px;background:var(--fill)}
+  .diff-seg button{min-height:36px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--label-2);font-size:12.5px;font-weight:700;cursor:pointer;transition:background-color .18s ease,color .18s ease}
+  .diff-seg button[aria-pressed="true"]{background:var(--tint);color:var(--on-tint)}
+  .diff-notes-btn{min-height:36px;padding:0 10px;border:1px solid var(--sep);border-radius:9px;background:var(--bg-group);color:var(--tint);font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+
+  /* v23 Home fixes: wider dark scrim over terracotta concentric rings + tailored & context pills */
+  .v23 .relief-card::after{background:linear-gradient(92deg,rgba(28,13,11,.90) 0%,rgba(28,13,11,.74) 68%,rgba(28,13,11,.36) 100%)}
+  .tailor-tag{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;background:rgba(156,216,208,.18);color:#B7E6DC;font-size:11px;font-weight:700;letter-spacing:.04em;width:fit-content;margin-top:6px}
+  .tailor-tag.light{background:var(--water);color:var(--tint);margin-top:0}
+  .ctx-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .ctx-pill{min-height:36px;padding:0 11px;border-radius:999px;border:1px solid rgba(255,255,255,.26);background:rgba(12,18,20,.42);color:rgba(255,255,255,.88);font-size:12px;font-weight:600;cursor:pointer;transition:background-color .16s ease,color .16s ease}
+  .ctx-pill[aria-pressed="true"]{background:#FFFFFF;color:#121817;border-color:#FFFFFF}
+  .opener-preview{font-size:12.5px;line-height:1.35;color:rgba(255,255,255,.82);margin-top:6px;padding:7px 10px;border-radius:9px;background:rgba(12,18,20,.46);border:1px solid rgba(255,255,255,.14)}
+
+  /* v23 Speak: 10s Audio Demo bar + live bottom dock + highlighted feared word */
+  .demo-card{background:var(--bg-group);border:1px solid var(--sep);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+  .demo-row{display:flex;align-items:center;gap:10px}
+  .demo-play{width:44px;height:44px;border-radius:50%;border:0;background:var(--water);color:var(--tint);font-weight:700;display:grid;place-items:center;flex:none;cursor:pointer}
+  .demo-meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+  .demo-meta b{font-size:var(--t-sub);color:var(--label)}
+  .demo-trk{height:5px;border-radius:999px;background:var(--fill);overflow:hidden}
+  .demo-trk i{display:block;height:100%;width:100%;background:var(--sounding);transform-origin:left;transform:scaleX(0)}
+  .w.feared{border-bottom:2px solid var(--sounding);color:#FFFFFF}
+  .live-dock{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:14px;background:rgba(22,34,30,.86);border:1px solid var(--sep)}
+  .dock-pace{display:inline-flex;align-items:center;gap:4px}
+  .dock-btn{min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--sep);border-radius:10px;background:var(--fill);color:var(--label);font-size:var(--t-cap);font-weight:700;font-variant-numeric:tabular-nums;cursor:pointer}
+  .dock-daf{min-height:44px;padding:0 12px;border:1px solid var(--sep);border-radius:999px;background:var(--fill);color:var(--sounding);font-size:var(--t-cap);font-weight:700;cursor:pointer}
+  .dock-daf[aria-pressed="true"]{background:var(--sounding);color:var(--on-tint);border-color:var(--sounding)}
+
+  /* v23 Progress: DSP trends, Clean-room S24 Check-in bars, Feared-word mastery, iOS Widget preview */
+  .trend-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .trend-box{background:var(--bg-group);border:1px solid var(--sep);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+  .trend-head{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+  .trend-val{font-size:var(--t-title);font-weight:700;color:var(--label)}
+  .spark{display:flex;align-items:flex-end;gap:5px;height:42px;padding-top:4px}
+  .spark i{flex:1;border-radius:4px 4px 2px 2px;background:var(--mosaic-1);min-height:6px;transition:height .25s ease}
+  .spark i.last{background:var(--sounding)}
+  .checkin-bars{display:flex;align-items:flex-end;gap:8px;height:68px;padding:8px 4px 0}
+  .cb-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .cb-col i{width:100%;max-width:28px;border-radius:6px 6px 2px 2px;background:var(--mosaic-1);display:block}
+  .cb-col.now i{background:var(--sounding)}
+  .cb-col span{font-size:11px;color:var(--label-2);font-variant-numeric:tabular-nums}
+  .w-badge{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--fill);color:var(--label-2);white-space:nowrap}
+  .w-badge.steady{background:var(--water);color:var(--tint)}
+  .w-badge.watch{background:color-mix(in srgb,#E8B86D 24%,transparent);color:#8A560F}
+
+  /* Native iOS Widget & Notification Preview */
+  .ios-widget{background:#122420;color:#F4F7F5;border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+  .iw-top{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#9CD8D0;font-weight:700}
+  .iw-dots{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .iw-d{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;color:#9AA6A0}
+  .iw-d b{width:22px;height:22px;border-radius:50%;border:1.5px solid rgba(156,216,208,.3);display:grid;place-items:center;font-weight:700;font-size:10px}
+  .iw-d.ok b{background:#9CD8D0;border-color:#9CD8D0;color:#0E1B18}
+  .iw-d.td b{border-color:#FFFFFF;color:#FFFFFF}
+  .ios-notif{background:var(--bg-group);border:1px solid var(--sep);border-radius:14px;padding:11px 14px;display:flex;flex-direction:column;gap:3px}
+  .ios-notif-h{display:flex;justify-content:space-between;font-size:11px;color:var(--label-2);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+
+  .curve-box{background:rgba(22,34,30,.78);border:1px solid rgba(156,216,208,.28);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+  .curve-tag{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#9CD8D0}
+  .curve-q{font-size:var(--t-title);font-weight:600;line-height:1.28;color:#FFFFFF}
+  .step-cards{display:flex;flex-direction:column;gap:8px}
+  .step-card-item{background:var(--bg-group);border:1px solid var(--sep);border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:flex-start}
+  .step-num{width:24px;height:24px;border-radius:50%;background:var(--water);color:var(--tint);font-size:12px;font-weight:700;display:grid;place-items:center;flex:none}
+</style>
+</head>
+<body>
+
+<!-- Slim Diff Controller (Before v22 vs After v23) -->
+<div class="diff-bar" role="region" aria-label="Prototype version toggle">
+  <div class="diff-in">
+    <div class="diff-seg" role="group" aria-label="Compare app version">
+      <button type="button" id="modeBefore" aria-pressed="false">Before (v22)</button>
+      <button type="button" id="modeAfter" aria-pressed="true">After (v23)</button>
+    </div>
+    <button type="button" class="diff-notes-btn" id="openDiffNotes">Diff notes (8)</button>
+  </div>
+</div>
+
+<div id="app">
+  <main id="view"></main>
+</div>
+
+<nav id="tabs" aria-label="Sections">
+  <div class="in">
+    <button type="button" data-tab="home" aria-current="page">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.5l8.5 7V20a.5.5 0 0 1-.5.5h-5v-6h-6v6H4a.5.5 0 0 1-.5-.5z"/></svg>Home
+    </button>
+    <button type="button" data-tab="breathe">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c2-1.6 4-1.6 6 0s4 1.6 6 0 4-1.6 6 0"/><path d="M3 14c2-1.6 4-1.6 6 0s4 1.6 6 0 4-1.6 6 0"/><path d="M3 19c2-1.6 4-1.6 6 0s4 1.6 6 0 4-1.6 6 0"/></svg>Breathe
+    </button>
+    <button type="button" data-tab="gates">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8 8 0 0 1-11.7 7.1L4 20l1.4-4.4A8 8 0 1 1 20.5 11.5z"/></svg>Speak
+    </button>
+    <button type="button" data-tab="progress">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7"/><path d="M12 20V5"/><path d="M19 20v-10"/><path d="M3 20.5h18"/></svg>Progress
+    </button>
+  </div>
+</nav>
+
+<div id="scrim" hidden></div>
+<section id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <header class="sh-h"><h2 id="sheetTitle" tabindex="-1">Settings</h2><button type="button" class="lnk" id="closeSheet">Done</button></header>
+  <div id="sheetBody"></div>
+</section>
+
+<div id="run" role="dialog" aria-modal="true" aria-labelledby="runTitle" hidden>
+  <header class="run-h"><h1 id="runTitle" tabindex="-1"></h1><button type="button" class="lnk" id="runSnd">Sound on</button></header>
+  <ol class="step-track" id="runSteps" hidden></ol>
+  <div id="runBody"></div>
+  <footer class="run-f" id="runFoot"></footer>
+</div>
+
+<div id="toasts" aria-live="polite"></div>
+
+<script>
+(function () {
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+  const esc = s => String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+  const S = {
+    mode: 'after', // 'before' (v22) | 'after' (v23)
+    tab: 'home',
+    breathMins: 3,
+    ctxKey: 'work',
+    wpm: 90,
+    dafOn: false,
+    dafMs: 65,
+    fafSt: 0,
+    xp: 240,
+    practisedMod: {},
+    words: [
+      {w:'schedule', reps:6, smooth:4},
+      {w:'budget', reps:4, smooth:2},
+      {w:'Tuesday', reps:7, smooth:5}
+    ],
+    checkins: [
+      {label:'Aug', avoid:4, tens:4, ease:2},
+      {label:'Sep', avoid:3, tens:3, ease:3},
+      {label:'Oct', avoid:2, tens:3, ease:4},
+      {label:'Nov', avoid:2, tens:2, ease:4}
+    ]
+  };
+
+  const OPENERS = {
+    work: {
+      label: 'Work',
+      line: 'Hi everyone, thanks for joining. Let me start with the headline.',
+      curveball: 'Wait, can you give me the bottom line in fifteen seconds?',
+      stalls: ['The short answer is...', 'Let me check that number.']
+    },
+    phone: {
+      label: 'Phone',
+      line: 'Hello, my name is Anish, and I am calling to book an appointment.',
+      curveball: 'Got it. Could you spell your last name slowly for me?',
+      stalls: ['Sure, let me take a breath and spell it.', 'That is R, A, O.']
+    },
+    pushback: {
+      label: 'Pushback',
+      line: 'That is a fair point. Let me walk through the trade-off we saw.',
+      curveball: 'Why should we switch now instead of waiting until next quarter?',
+      stalls: ['Good question. Two reasons.', 'I would hold steady unless...']
+    }
+  };
+
+  const MOD_DRILLS = {
+    pullout: {
+      title: 'Pull-out',
+      sub: 'Ease out of a block mid-word instead of pushing harder.',
+      steps: [
+        'Start speaking the target phrase at an unhurried pace.',
+        'When a sound catches, freeze the push for half a second.',
+        'Soften lips or tongue and slide smoothly into the vowel.'
+      ]
+    },
+    cancel: {
+      title: 'Cancellation',
+      sub: 'Finish the catch, pause calmly, then say the word gently once.',
+      steps: [
+        'If a word came out tense, finish it and pause for 2 seconds.',
+        'Drop shoulder and jaw tension on a quiet exhale.',
+        'Repeat that same word once with an easy, soft start.'
+      ]
+    },
+    voluntary: {
+      title: 'Voluntary stutter',
+      sub: 'Lower speaking fear by adding a light, easy bounce on purpose.',
+      steps: [
+        'Pick one everyday word (like "Tuesday" or "morning").',
+        'Add one relaxed, unhurried repetition on the first sound.',
+        'Notice that nothing bad happens and you stay in control.'
+      ]
+    }
+  };
+
+  const CARD_FX = {
+    hero:'<svg class="card-fx fx-hero" viewBox="0 0 180 120" aria-hidden="true"><circle class="fx-orb" cx="136" cy="36" r="26"/><line class="fx-line l1" x1="104" y1="74" x2="162" y2="74"/><line class="fx-line l2" x1="114" y1="84" x2="156" y2="84"/></svg>',
+    calm:'<svg class="card-fx fx-calm" viewBox="0 0 160 140" aria-hidden="true"><path class="fx-sw s1" d="M-20 48 Q40 24 100 48 T220 48"/><path class="fx-sw s2" d="M-20 70 Q40 46 100 70 T220 70"/></svg>',
+    speak:'<svg class="card-fx fx-speak" viewBox="0 0 180 120" aria-hidden="true"><circle class="fx-ring r1" cx="136" cy="40" r="18"/><circle class="fx-ring r2" cx="136" cy="40" r="18"/></svg>',
+    focus:'<svg class="card-fx fx-focus" viewBox="0 0 160 140" aria-hidden="true"><rect class="fx-box b1" x="78" y="18" width="56" height="56" rx="12"/><rect class="fx-box b2" x="92" y="32" width="28" height="28" rx="7"/></svg>',
+    wind:'<svg class="card-fx fx-wind" viewBox="0 0 160 140" aria-hidden="true"><circle class="fx-star st1" cx="72" cy="24" r="1.8"/><circle class="fx-star st2" cx="98" cy="18" r="1.4"/><path class="fx-mist" d="M40 62 Q95 50 155 62"/></svg>',
+    studio:'<svg class="card-fx fx-studio" viewBox="0 0 180 120" aria-hidden="true"><path class="fx-sw s1" d="M40 34 Q90 12 140 34 T220 34"/></svg>'
+  };
+
+  const CHEV = '<svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+  const GEAR = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+
+  let demoAudioTimer = null;
+  let waveRaf = 0;
+
+  function toast(msg, sys) {
+    const host = $('#toasts');
+    const el = document.createElement('div');
+    el.className = 'toast' + (sys ? ' sys-t' : '');
+    el.innerHTML = '<span class="toast-ok" aria-hidden="true">✓</span><span>' + esc(msg) + '</span>';
+    host.appendChild(el);
+    setTimeout(() => { el.remove(); }, 2800);
+  }
+
+  function playGentleTone(kind) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ac = new AC();
+      const now = ac.currentTime;
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(kind === 'ramp' ? 220 : 293.66, now);
+      if (kind === 'ramp') o.frequency.linearRampToValueAtTime(277.18, now + 1.2);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.12, now + (kind === 'ramp' ? 0.55 : 0.08));
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 1.4);
+      o.connect(g); g.connect(ac.destination);
+      o.start(now); o.stop(now + 1.45);
+      setTimeout(() => { try { ac.close(); } catch (e) {} }, 1600);
+    } catch (e) {}
+  }
+
+  function weekDotsHtml(daysDone) {
+    const L = ['M','T','W','T','F','S','S'];
+    const chk = '<svg class="wd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>';
+    const half = '<svg class="wd-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3a5 5 0 0 1 0 10z" fill="currentColor" stroke="none"/></svg>';
+    const dot = '<svg class="wd-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/></svg>';
+    return '<ul class="week" aria-label="This week">' + L.map((l, i) => {
+      const n = daysDone[i] || 0;
+      const isToday = i === 6;
+      const ic = n === 2 ? chk : n === 1 ? half : dot;
+      return '<li class="wd' + (n ? ' n' + n : '') + (isToday ? ' today' : '') + '"><span class="trk" aria-hidden="true"><i></i>' + ic + '</span><span class="dl">' + l + '</span></li>';
+    }).join('') + '</ul>';
+  }
+
+  function viewHome() {
+    const after = S.mode === 'after';
+    const op = OPENERS[S.ctxKey];
+    const doneArr = after ? [2, 2, 1, 2, 0, 0, 0] : [0, 0, 0, 0, 0, 0, 0];
+    const weekCount = doneArr.filter(x => x > 0).length;
+
+    return '<div class="home' + (after ? ' v23' : '') + '">'
+      + '<header class="lt"><h1>Today</h1><button type="button" class="icb" id="openSettings" aria-label="Settings">' + GEAR + '</button></header>'
+      + '<section class="tide-inline"><p class="nums">This week ' + weekCount + ' of 5' + (after ? ' · Best run 4' : '') + '</p>' + weekDotsHtml(doneArr) + '</section>'
+      + '<section class="pcard hero-card mesh-hero">'
+      + '<img class="card-img" src="../assets/art-home-daily.jpg" alt="" aria-hidden="true">' + CARD_FX.hero
+      + '<span class="pc-pill">Today 0 of 2 · 5 min</span>'
+      + '<h2 class="pc-title">Daily voice session</h2>'
+      + '<p class="pc-sub">1 min breath + 1 drill.</p>'
+      + (after ? '<span class="tailor-tag">Tailored · "schedule", "budget"</span>' : '')
+      + '<div class="goal-bar" aria-hidden="true"><i></i><i></i></div>'
+      + '<button type="button" class="pc-cta" id="startDaily">Start daily session · 5 min</button>'
+      + '</section>'
+      + '<section class="pcard relief-card mesh-speak">'
+      + '<img class="card-img" src="../assets/art-speak-warm.jpg" alt="" aria-hidden="true">' + CARD_FX.speak
+      + '<span class="pc-pill">90 seconds · Pre-call</span>'
+      + '<p class="pc-sub">3 sighs + say your opening line aloud.</p>'
+      + (after ? '<div class="ctx-row" role="group" aria-label="Pre-call context">'
+        + Object.keys(OPENERS).map(k => '<button type="button" class="ctx-pill" data-ctx="' + k + '" aria-pressed="' + (S.ctxKey === k) + '">' + OPENERS[k].label + '</button>').join('')
+        + '</div><p class="opener-preview">"' + esc(op.line) + '"</p>' : '')
+      + '<button type="button" class="pc-cta ghost" id="startRitual">' + (after ? 'Prep ' + op.label.toLowerCase() + ' call (2 turns)' : 'I’m about to speak') + '</button>'
+      + '</section>'
+      + '<div class="home-chips">'
+      + '<button type="button" class="chip-card" id="shortChip">Low energy? Short version</button>'
+      + '<button type="button" class="chip-card accent" id="proofChip">3-min voice proof</button>'
+      + '</div></div>';
+  }
+
+  function viewBreathe() {
+    const after = S.mode === 'after';
+    const goals = [
+      {id:'calm', cls:'mesh-calm', art:'calm', tag:'Cyclic sigh', n:'Calm now', sub:'Cyclic sighing'},
+      {id:'speak', cls:'mesh-speak', art:'speak', tag:'Voice exhale', n:'Before speaking', sub:'Breathe and speak'},
+      {id:'focus', cls:'mesh-focus', art:'focus', tag:'Box 4·4·4·4', n:'Focus', sub:'Box breathing'},
+      {id:'wind', cls:'mesh-wind', art:'wind', tag:'Extended 4·8', n:'Wind down', sub:'Extended exhale'}
+    ];
+    return '<header class="lt"><h1>Breathe</h1></header>'
+      + '<div class="seg b-len" role="group" aria-label="Session length">'
+      + [1, 3, 5].map(m => '<button type="button" class="segb" data-bmins="' + m + '" aria-pressed="' + (S.breathMins === m) + '"><b>' + m + ' min</b></button>').join('')
+      + '</div>'
+      + '<div class="goal-grid" style="margin-top:14px">'
+      + goals.map(g => '<button type="button" class="pcard goal-card ' + g.cls + '" data-goal="' + esc(g.n) + '">'
+        + '<img class="card-img" src="../assets/art-' + (g.id === 'calm' ? 'calm-sigh' : g.id === 'speak' ? 'speak-warm' : g.id === 'focus' ? 'focus-box' : 'wind-down') + '.jpg" alt="" aria-hidden="true">'
+        + (CARD_FX[g.art] || '')
+        + '<span class="pc-pill">' + esc(g.tag) + '</span>'
+        + '<span class="gc-name">' + esc(g.n) + '</span>'
+        + '<span class="gc-sub">' + esc(g.sub) + '</span>'
+        + '</button>').join('')
+      + '</div>'
+      + '<details class="clean-disc"><summary>All techniques &amp; custom' + (after ? ' · CoreHaptics ready' : '') + '</summary>'
+      + '<div class="group">'
+      + '<div class="li"><span class="grow"><span class="tt">Resonance breathing</span><span class="ds">5 in, 5 out (6 breaths/min)</span></span>' + CHEV + '</div>'
+      + '<div class="li"><span class="grow"><span class="tt">Custom pattern</span><span class="ds">4 in, 0 hold, 6 out</span></span>' + CHEV + '</div>'
+      + '</div></details>';
+  }
+
+  function viewSpeak() {
+    const after = S.mode === 'after';
+    return '<header class="lt"><h1>Speak</h1></header>'
+      + '<div class="speak-grid">'
+      + '<button type="button" class="pcard drill-hero mesh-studio" id="openRead">'
+      + '<img class="card-img" src="../assets/art-speak-studio.jpg" alt="" aria-hidden="true">' + CARD_FX.studio
+      + '<span class="pc-pill">' + S.wpm + ' wpm · 2 min</span>'
+      + '<span class="pc-title">Read aloud</span>'
+      + '<span class="pc-sub">' + (after ? '10s audio demo + soft starts + live scorecard' : 'Soft starts + live recording') + '</span>'
+      + '<span class="wave-mini" aria-hidden="true"><i style="height:36%"></i><i style="height:68%"></i><i style="height:92%"></i><i style="height:52%"></i><i style="height:82%"></i><i style="height:40%"></i><i style="height:96%"></i><i style="height:62%"></i><i style="height:34%"></i><i style="height:76%"></i></span>'
+      + '</button>'
+      + '<div class="drill-pair">'
+      + '<button type="button" class="dcard" id="openRaid"><span class="dmeta warm">45 s · Flow</span><span class="tt">Word warm-up</span><span class="ds">' + (after ? 'Tailored · letter B & S' : 'Say words on the out-breath') + '</span></button>'
+      + '<button type="button" class="dcard" id="openCold"><span class="dmeta cool">60 s · Live</span><span class="tt">Practice questions</span><span class="ds">' + (after ? 'Weaves "schedule"' : 'Answer on the spot') + '</span></button>'
+      + '</div>'
+      + '</div>'
+      + (after ? '<h2 class="gh">Stuttering modification (New in v23)</h2><div class="group">'
+        + Object.keys(MOD_DRILLS).map(k => {
+          const d = MOD_DRILLS[k];
+          const done = S.practisedMod[k];
+          return '<button type="button" class="li" data-mod="' + k + '"><span class="grow"><span class="tt">' + esc(d.title) + (done ? ' · Done' : '') + '</span><span class="ds">' + esc(d.sub) + '</span></span>' + CHEV + '</button>';
+        }).join('')
+        + '</div><p class="gf">Work through blocks gently without forcing. Pairs with your soft-start drills.</p>' : '')
+      + '<div class="step-summary">'
+      + '<div class="ss-head"><span class="cap">Real-world steps · 2 of 8</span><span class="cap">Optional</span></div>'
+      + '<strong class="tt">Next: Book or confirm an appointment by phone</strong>'
+      + '<div class="bar"><i style="transform:scaleX(.25)"></i></div>'
+      + '<button type="button" class="btn btn-p btn-sm" id="openField">Choose a real-world step</button>'
+      + '</div>';
+  }
+
+  function viewProgress() {
+    const after = S.mode === 'after';
+    const softBars = [58, 62, 66, 71, 76, 82];
+    const wpmBars = [118, 112, 108, 102, 96, 94];
+
+    return '<header class="lt"><h1>Progress</h1></header>'
+      + '<div class="group rank-banner"><div class="rankcard"><div class="emblem"><i>E</i></div><div class="grow"><span class="tt">Level 2</span><div class="bar"><i style="transform:scaleX(' + (S.xp % 150 / 150).toFixed(2) + ')"></i></div><span class="ds num">' + (S.xp % 150) + ' of 150 XP to level 3</span><span class="ds num">' + (1200 - S.xp) + ' XP to Rank D · ' + S.xp + ' XP in all</span></div></div></div>'
+      + '<div class="journey-card"><div class="j-head"><span class="insight-k">Adaptive journey</span><span class="j-trend">' + (after ? 'Improving' : 'Building baseline') + '</span></div>'
+      + '<ol class="j-ladder"><li class="done"><i>1</i><span>Breath</span></li><li class="done"><i>2</i><span>Words</span></li><li class="now"><i>3</i><span>Sentences</span></li><li><i>4</i><span>Live</span></li></ol>'
+      + '<p class="insight-v">' + (after ? 'Soft starts rose from 58% to 82% over your last 6 recorded sessions.' : 'Your first 5-minute session starts your weekly tide and pace trend.') + '</p>'
+      + '<button type="button" class="btn btn-s btn-sm" id="jumpRead">Record a Read aloud</button></div>'
+      + '<div class="kpi-grid">'
+      + '<div class="kpi-card"><span class="cap">Practice days</span><b class="kpi-val num">' + (after ? '11' : '0') + '</b></div>'
+      + '<div class="kpi-card"><span class="cap">This week</span><b class="kpi-val num">' + (after ? '4 of 5' : '0 of 5') + '</b></div>'
+      + '<div class="kpi-card"><span class="cap">Real steps</span><b class="kpi-val num">' + (after ? '2 of 8' : '0 of 8') + '</b></div>'
+      + '<div class="kpi-card"><span class="cap">Pace target</span><b class="kpi-val num">' + S.wpm + ' wpm</b></div>'
+      + '</div>'
+      + (after ? ''
+        + '<h2 class="gh">Voice trend (Saved on device · New in v23)</h2>'
+        + '<div class="trend-grid">'
+        + '<div class="trend-box"><div class="trend-head"><span class="cap">Soft starts</span><span class="w-badge steady">+24%</span></div><b class="trend-val num">82%</b><div class="spark" aria-hidden="true">' + softBars.map((v, i) => '<i class="' + (i === softBars.length - 1 ? 'last' : '') + '" style="height:' + Math.round(v * 0.42) + 'px"></i>').join('') + '</div></div>'
+        + '<div class="trend-box"><div class="trend-head"><span class="cap">Reading pace</span><span class="w-badge steady">Steady</span></div><b class="trend-val num">94 wpm</b><div class="spark" aria-hidden="true">' + wpmBars.map((v, i) => '<i class="' + (i === wpmBars.length - 1 ? 'last' : '') + '" style="height:' + Math.round((v / 140) * 38) + 'px"></i>').join('') + '</div></div>'
+        + '</div><p class="gf">Tracked per clip from log[].dsp. Calm pauses are never penalized.</p>'
+
+        + '<h2 class="gh">Monthly speaking ease check-in (Clean-room S24)</h2>'
+        + '<div class="group"><div class="sumbox">'
+        + '<div class="sc-head"><span class="sc-title">Avoidance &amp; tension trend</span><span class="cap">Lower bar = less struggle</span></div>'
+        + '<div class="checkin-bars" id="ckBars">' + S.checkins.map((c, idx) => '<div class="cb-col' + (idx === S.checkins.length - 1 ? ' now' : '') + '"><i style="height:' + (c.avoid * 9) + 'px"></i><span>' + esc(c.label) + '</span></div>').join('') + '</div>'
+        + '<label class="lab" for="ckAvoid">Word avoidance (1 rare to 5 often): <span id="ckAvoidV" class="num">2</span></label><input type="range" id="ckAvoid" min="1" max="5" value="2">'
+        + '<label class="lab" for="ckTens">Physical tension (1 relaxed to 5 tight): <span id="ckTensV" class="num">2</span></label><input type="range" id="ckTens" min="1" max="5" value="2">'
+        + '<button type="button" class="btn btn-s btn-sm" id="saveCheckin">Log this month’s check-in</button>'
+        + '</div></div>'
+
+        + '<h2 class="gh">Feared-word mastery (Spaced repeats)</h2>'
+        + '<div class="group">'
+        + S.words.map(x => '<div class="li"><span class="grow"><span class="tt">' + esc(x.w) + '</span><span class="ds">Practised ' + x.reps + ' times</span></span><span class="w-badge ' + (x.smooth >= 4 ? 'steady' : 'watch') + '">' + (x.smooth >= 4 ? 'Steady · ' + x.smooth + '/5' : 'Focus · ' + x.smooth + '/5') + '</span></div>').join('')
+        + '<div class="field"><label for="newWord">Add a feared word</label><div class="row"><input type="text" id="newWord" maxlength="32" placeholder="e.g. presentation"><button type="button" class="btn btn-s btn-sm" id="addWord">Add</button></div></div>'
+        + '</div>'
+
+        + '<details class="clean-disc"><summary>Capacitor iOS native previews (Step 7)</summary>'
+        + '<div class="stack" style="padding-top:10px">'
+        + '<div class="ios-widget"><div class="iw-top"><span>Finetune · iOS Widget</span><span>4 of 5 this week</span></div><div class="iw-dots">' + ['M','T','W','T','F','S','S'].map((d, i) => '<div class="iw-d ' + (i < 4 ? 'ok' : i === 6 ? 'td' : '') + '"><b>' + (i < 4 ? '✓' : d) + '</b><span>' + d + '</span></div>').join('') + '</div><p class="cap" style="color:rgba(244,247,245,.8)">Tap to open 90s pre-call reset offline.</p></div>'
+        + '<div class="ios-notif"><div class="ios-notif-h"><span>Finetune · Local Notification</span><span>8:30 AM</span></div><p class="ds" style="color:var(--label)">Time for your 5-min speaking &amp; breath reset. Works in Airplane Mode.</p></div>'
+        + '</div></details>'
+      : '')
+      + '<h2 class="gh">Stats</h2>'
+      + '<div class="group">'
+      + [['Breath', 45], ['Pace', 60], ['Word flow', 35], ['Composure', 50], ['Courage', 30]].map(([k, p]) => '<div class="li stat"><span>' + k + '</span><div class="bar"><i style="transform:scaleX(' + (p / 100) + ')"></i></div><span class="vl">Lv 1</span></div>').join('')
+      + '</div>';
+  }
+
+  function openSheet(title, html) {
+    $('#sheetTitle').textContent = title;
+    $('#sheetBody').innerHTML = html;
+    $('#scrim').hidden = false;
+    $('#sheet').hidden = false;
+  }
+  function closeSheet() {
+    $('#scrim').hidden = true;
+    $('#sheet').hidden = true;
+  }
+
+  function openRun(title, dark, stepsHtml) {
+    const r = $('#run');
+    r.className = dark ? 'dark-cover' : '';
+    $('#runTitle').textContent = title;
+    if (stepsHtml) { $('#runSteps').hidden = false; $('#runSteps').innerHTML = stepsHtml; }
+    else { $('#runSteps').hidden = true; $('#runSteps').innerHTML = ''; }
+    $('#runFoot').innerHTML = '<button type="button" class="btn btn-s" id="closeRunBtn">End</button>';
+    $('#closeRunBtn').onclick = closeRun;
+    r.hidden = false;
+  }
+  function closeRun() {
+    clearInterval(demoAudioTimer);
+    cancelAnimationFrame(waveRaf);
+    $('#run').hidden = true;
+  }
+
+  function launchRitualDemo() {
+    const after = S.mode === 'after';
+    const op = OPENERS[S.ctxKey];
+    const stepsHtml = after ? '<li class="now"><i>1</i><span>Sighs</span></li><li><i>2</i><span>Opener</span></li><li><i>3</i><span>Curveball</span></li>' : '';
+    openRun('I’m about to speak', true, stepsHtml);
+
+    const step1 = () => {
+      $('#runBody').innerHTML = '<div class="tp-ui"><h2 class="h-t">Three slow sighs</h2><p class="note">Two breaths in through the nose, then a long exhale.</p><div class="tp-meta"><span>Breath 1 of 3 · 0:18 left</span><span class="mode-chip">CoreHaptics (iOS)</span></div></div>'
+        + '<div style="position:relative;height:260px"><div class="tp bloom-on" style="position:relative;height:100%"><div class="tp-bloom" style="top:50%;transform:scale(1.06)"><div class="tp-petals"><span></span><span></span><span></span><span></span></div><div class="tp-core"></div></div><div class="tp-surf" style="transform:none;display:grid;place-items:center"><div class="tp-count" style="position:static">5</div></div></div></div>'
+        + '<button type="button" class="btn btn-p" id="nextStep2">Next: Opening line</button>';
+      playGentleTone('bowl');
+      $('#nextStep2').onclick = step2;
+    };
+
+    const step2 = () => {
+      if (after) $('#runSteps').innerHTML = '<li class="done"><i>✓</i><span>Sighs</span></li><li class="now"><i>2</i><span>Opener</span></li><li><i>3</i><span>Curveball</span></li>';
+      $('#runBody').innerHTML = '<h2 class="h-t">Say your ' + esc(op.label.toLowerCase()) + ' opener</h2>'
+        + '<p class="note">Breathe in quietly, then start the first word like a soft sigh.</p>'
+        + '<div class="glass-panel"><p class="opener">"' + esc(op.line) + '"</p></div>'
+        + '<button type="button" class="btn btn-p" id="saidOpener">' + (after ? 'I said it · Next: Live follow-up' : 'I said it') + '</button>';
+      $('#saidOpener').onclick = after ? step3 : finish;
+    };
+
+    const step3 = () => {
+      $('#runSteps').innerHTML = '<li class="done"><i>✓</i><span>Sighs</span></li><li class="done"><i>✓</i><span>Opener</span></li><li class="now"><i>3</i><span>Curveball</span></li>';
+      $('#runBody').innerHTML = '<div class="curve-box"><span class="curve-tag">2nd turn · Unexpected follow-up (Offline)</span>'
+        + '<p class="curve-q">"' + esc(op.curveball) + '"</p>'
+        + '<p class="note">Pause 1 second, breathe out, then answer in one calm sentence.</p></div>'
+        + '<div class="chips">' + op.stalls.map(s => '<span class="chip">' + esc(s) + '</span>').join('') + '</div>'
+        + '<button type="button" class="btn btn-p" id="finishTurn">I answered it (+25 XP)</button>';
+      $('#finishTurn').onclick = finish;
+    };
+
+    const finish = () => {
+      S.xp += 25;
+      closeRun();
+      render();
+      toast('Pre-call rehearsal logged · +25 XP', true);
+    };
+
+    step1();
+  }
+
+  function launchReadDemo() {
+    const after = S.mode === 'after';
+    openRun('Read aloud', false, '');
+    let playingDemo = false;
+
+    const renderSetup = () => {
+      $('#run').className = '';
+      $('#runBody').innerHTML = '<h2 class="h-t">Read aloud</h2>'
+        + '<p class="note">Breathe at each ▾ mark and start softly. Pace target: ' + S.wpm + ' wpm.</p>'
+        + (after ? '<div class="demo-card"><div class="demo-row"><button type="button" class="demo-play" id="demoPlay" aria-label="Play Easy Onset demo">▶</button><div class="demo-meta"><b>What good sounds like · Easy Onset (0:10)</b><span class="cap" id="demoStat">Hear a gentle breath-led start before you record.</span><div class="demo-trk" aria-hidden="true"><i id="demoFill"></i></div></div></div></div>' : '')
+        + '<div class="ph-card"><span class="ph-k">Focus cue for your hard sounds</span><div class="ph-item"><b>S · Steady gentle airflow</b><span class="ds">Let quiet air move first on S, then ease smoothly into the vowel.</span></div></div>'
+        + '<label class="lab" for="wpmSlider">Pace: <span id="wpmVal" class="num">' + S.wpm + '</span> wpm</label>'
+        + '<input type="range" id="wpmSlider" min="60" max="150" step="5" value="' + S.wpm + '">'
+        + '<button type="button" class="btn btn-p" id="goLiveRead">Record &amp; read (with scorecard)</button>';
+
+      $('#wpmSlider').oninput = function () { S.wpm = Number(this.value); $('#wpmVal').textContent = S.wpm; };
+      if ($('#demoPlay')) {
+        $('#demoPlay').onclick = () => {
+          if (playingDemo) {
+            playingDemo = false; clearInterval(demoAudioTimer);
+            $('#demoPlay').textContent = '▶'; $('#demoStat').textContent = 'Demo paused.';
+            return;
+          }
+          playingDemo = true;
+          $('#demoPlay').textContent = '❚❚';
+          $('#demoStat').textContent = 'Playing gentle vowel ramp example...';
+          playGentleTone('ramp');
+          let p = 0;
+          clearInterval(demoAudioTimer);
+          demoAudioTimer = setInterval(() => {
+            p += 5;
+            const fill = $('#demoFill');
+            if (fill) fill.style.transform = 'scaleX(' + Math.min(1, p / 100) + ')';
+            if (p >= 100) {
+              clearInterval(demoAudioTimer);
+              playingDemo = false;
+              if ($('#demoPlay')) $('#demoPlay').textContent = '▶';
+              if ($('#demoStat')) $('#demoStat').textContent = 'Played · Notice the soft onset on the first syllable.';
+            }
+          }, 120);
+        };
+      }
+      $('#goLiveRead').onclick = renderLive;
+    };
+
+    const renderLive = () => {
+      clearInterval(demoAudioTimer);
+      $('#run').className = 'dark-cover';
+      $('#runBody').innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">'
+        + '<h2 class="h-t">Project check-in</h2>'
+        + (after ? '<span class="tailor-tag">Tailored · includes "schedule"</span>' : '')
+        + '</div>'
+        + '<p class="note num" id="liveWpmNote">' + S.wpm + ' words a minute</p>'
+        + '<div class="glass-panel"><div class="reader">'
+        + '<span class="w done">Thanks</span> <span class="w done">for</span> <span class="w done">joining.</span> '
+        + '<span class="w now">Let</span> <span class="w">me</span> <span class="w">update</span> <span class="w">the</span> '
+        + '<span class="w ' + (after ? 'feared' : '') + ' s">schedule</span> <span class="w">by</span> <span class="w s">Thursday.</span>'
+        + '</div>'
+        + '<canvas class="wave-cv" id="liveCv" width="300" height="44"></canvas>'
+        + '<div class="onset-box"><div class="onset-head"><span class="onset-k">Easy onset</span><span class="onset-tag soft">Soft start</span></div><div class="onset-trk"><i class="onset-fill" style="transform:scaleX(.72)"></i></div></div>'
+        + '</div>'
+        + (after ? '<div class="live-dock">'
+          + '<div class="dock-pace"><button type="button" class="dock-btn" id="paceDown">-10</button><span class="cap num" id="dockWpm" style="padding:0 6px;color:var(--label)">' + S.wpm + ' wpm</span><button type="button" class="dock-btn" id="paceUp">+10</button></div>'
+          + '<button type="button" class="dock-daf" id="openDafSheet" aria-pressed="' + S.dafOn + '">' + (S.dafOn ? 'DAF ' + S.dafMs + 'ms' : 'DAF/FAF (iOS)') + '</button>'
+          + '</div>' : '')
+        + '<button type="button" class="btn btn-p" id="finishRead">Finish &amp; view scorecard</button>';
+
+      const cv = $('#liveCv');
+      let t = 0;
+      const drawWave = () => {
+        if (!cv || $('#run').hidden) return;
+        const ctx = cv.getContext('2d');
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        const bars = 34, gap = 3, bw = (cv.width - gap * (bars - 1)) / bars;
+        for (let i = 0; i < bars; i++) {
+          const amp = 0.25 + 0.65 * Math.abs(Math.sin(t * 0.08 + i * 0.45));
+          const h = Math.max(4, amp * (cv.height - 6));
+          ctx.fillStyle = '#9CD8D0';
+          ctx.fillRect(i * (bw + gap), (cv.height - h) / 2, bw, h);
+        }
+        t++;
+        waveRaf = requestAnimationFrame(drawWave);
+      };
+      waveRaf = requestAnimationFrame(drawWave);
+
+      if (after) {
+        const syncWpm = () => {
+          $('#dockWpm').textContent = S.wpm + ' wpm';
+          $('#liveWpmNote').textContent = S.wpm + ' words a minute';
+        };
+        $('#paceDown').onclick = () => { S.wpm = Math.max(60, S.wpm - 10); syncWpm(); };
+        $('#paceUp').onclick = () => { S.wpm = Math.min(150, S.wpm + 10); syncWpm(); };
+        $('#openDafSheet').onclick = () => {
+          openSheet('Native DAF & FAF (Capacitor iOS)', ''
+            + '<p class="ds" style="margin-top:12px">Runs on Apple AVAudioEngine for sub-15ms wired headphone latency without cloud uploads.</p>'
+            + '<div class="group" style="margin-top:12px">'
+            + '<label class="li tg"><span class="grow">Enable Delayed Feedback (DAF)</span><input type="checkbox" id="dafTog"' + (S.dafOn ? ' checked' : '') + '></label>'
+            + '<div class="field"><label for="dafRng">Delay: <span id="dafMsV" class="num">' + S.dafMs + '</span> ms (50-70ms conversational)</label><input type="range" id="dafRng" min="40" max="200" step="5" value="' + S.dafMs + '"></div>'
+            + '<div class="field"><label for="fafRng">Pitch shift (FAF): <span id="fafStV" class="num">' + (S.fafSt > 0 ? '+' + S.fafSt : S.fafSt) + '</span> semitones</label><input type="range" id="fafRng" min="-6" max="6" step="1" value="' + S.fafSt + '"></div>'
+            + '</div><p class="gf">Requires wired earphones or low-latency headset to prevent acoustic echo.</p>');
+          $('#dafTog').onchange = function () { S.dafOn = this.checked; $('#openDafSheet').setAttribute('aria-pressed', String(S.dafOn)); $('#openDafSheet').textContent = S.dafOn ? 'DAF ' + S.dafMs + 'ms' : 'DAF/FAF (iOS)'; };
+          $('#dafRng').oninput = function () { S.dafMs = Number(this.value); $('#dafMsV').textContent = S.dafMs; if (S.dafOn) $('#openDafSheet').textContent = 'DAF ' + S.dafMs + 'ms'; };
+          $('#fafRng').oninput = function () { S.fafSt = Number(this.value); $('#fafStV').textContent = S.fafSt > 0 ? '+' + S.fafSt : S.fafSt; };
+        };
+      }
+      $('#finishRead').onclick = renderScorecard;
+    };
+
+    const renderScorecard = () => {
+      cancelAnimationFrame(waveRaf);
+      $('#run').className = '';
+      $('#runBody').innerHTML = '<h2 class="h-t">How smooth was that?</h2>'
+        + '<div class="score-card">'
+        + '<div class="sc-head"><span class="sc-title">Voice scorecard</span><span class="cap">On-device indicator</span></div>'
+        + '<div class="sc-row"><div class="sc-top"><b>Soft starts</b><span class="sc-pill steady">Steady</span></div><p class="ds">82% gentle starts on initial syllables.</p></div>'
+        + '<div class="sc-row"><div class="sc-top"><b>Pace</b><span class="sc-pill steady">Steady</span></div><p class="ds">' + S.wpm + ' wpm (matched your target).</p></div>'
+        + '<div class="sc-row"><div class="sc-top"><b>Pauses &gt; 1s</b><span class="sc-pill steady">Calm</span></div><p class="ds">2 natural breathing pauses. Pauses are never penalized.</p></div>'
+        + (after ? '<div class="sc-row"><div class="sc-top"><b>Vocal energy (New)</b><span class="sc-pill steady">Dynamic</span></div><p class="ds">Healthy pitch &amp; volume variation across phrases.</p></div>' : '')
+        + '<div class="sc-next"><span class="sc-nk">Suggested next</span><b>Try a real-world step</b><span class="ds">Starts and pace look steady. Carry this into a call.</span></div>'
+        + '</div>'
+        + '<p class="cap">Saved locally to log[].dsp. Recordings never leave your phone.</p>'
+        + '<button type="button" class="btn btn-p" id="logRead">Save &amp; finish (+25 XP)</button>';
+      $('#logRead').onclick = () => { S.xp += 25; closeRun(); render(); toast('Read aloud saved · +25 XP', true); };
+    };
+
+    renderSetup();
+  }
+
+  function launchModDrill(key) {
+    const d = MOD_DRILLS[key];
+    openRun(d.title, false, '');
+    $('#runBody').innerHTML = '<h2 class="h-t">' + esc(d.title) + '</h2>'
+      + '<p class="note">' + esc(d.sub) + '</p>'
+      + '<div class="demo-card"><div class="demo-row"><button type="button" class="demo-play" id="modCue">▶</button><div class="demo-meta"><b>Hear calm pacing cue (0:04)</b><span class="cap">Pause, soften contact, then glide forward.</span></div></div></div>'
+      + '<div class="step-cards">' + d.steps.map((st, i) => '<div class="step-card-item"><span class="step-num">' + (i + 1) + '</span><span class="ds" style="color:var(--label)">' + esc(st) + '</span></div>').join('') + '</div>'
+      + '<button type="button" class="btn btn-p" id="saveMod">Mark practised (+25 XP)</button>';
+    $('#modCue').onclick = () => { playGentleTone('ramp'); toast('Playing soft-release cue'); };
+    $('#saveMod').onclick = () => { S.practisedMod[key] = true; S.xp += 25; closeRun(); render(); toast(d.title + ' logged · +25 XP', true); };
+  }
+
+  function bindEvents() {
+    $$('#tabs button').forEach(b => {
+      b.onclick = () => {
+        S.tab = b.getAttribute('data-tab');
+        render();
+        window.scrollTo(0, 0);
+      };
+    });
+    if ($('#openSettings')) $('#openSettings').onclick = () => openSheet('Settings', '<p class="ds" style="margin-top:14px">100% local storage (fluency-rank:v2) + IndexedDB clips. Zero accounts, zero trackers.</p><div class="group" style="margin-top:12px"><div class="li"><span class="grow"><span class="tt">Your feared words</span><span class="ds">schedule, budget, Tuesday</span></span></div><div class="li"><span class="grow"><span class="tt">Schema target</span><span class="ds">v3 live · v4 clean-room extension ready</span></span></div></div>');
+    $$('[data-ctx]').forEach(b => { b.onclick = () => { S.ctxKey = b.getAttribute('data-ctx'); render(); }; });
+    if ($('#startDaily')) $('#startDaily').onclick = launchRitualDemo;
+    if ($('#startRitual')) $('#startRitual').onclick = launchRitualDemo;
+    if ($('#shortChip')) $('#shortChip').onclick = () => toast('Short version: 1 min breath + 30s word warm-up');
+    if ($('#proofChip')) $('#proofChip').onclick = launchReadDemo;
+    $$('[data-bmins]').forEach(b => { b.onclick = () => { S.breathMins = Number(b.getAttribute('data-bmins')); render(); }; });
+    $$('[data-goal]').forEach(b => { b.onclick = launchRitualDemo; });
+    if ($('#openRead')) $('#openRead').onclick = launchReadDemo;
+    if ($('#openRaid')) $('#openRaid').onclick = () => toast('Word warm-up · tailored to hard letters B & S');
+    if ($('#openCold')) $('#openCold').onclick = () => toast('Practice question · weaves "schedule"');
+    if ($('#openField')) $('#openField').onclick = () => toast('Real-world step: Predict anxiety vs actual outcome');
+    $$('[data-mod]').forEach(b => { b.onclick = () => launchModDrill(b.getAttribute('data-mod')); });
+    if ($('#jumpRead')) $('#jumpRead').onclick = launchReadDemo;
+    if ($('#ckAvoid')) $('#ckAvoid').oninput = function () { $('#ckAvoidV').textContent = this.value; };
+    if ($('#ckTens')) $('#ckTens').oninput = function () { $('#ckTensV').textContent = this.value; };
+    if ($('#saveCheckin')) $('#saveCheckin').onclick = () => {
+      const av = Number($('#ckAvoid').value), tn = Number($('#ckTens').value);
+      S.checkins.push({label:'Now', avoid:av, tens:tn, ease:5 - av});
+      if (S.checkins.length > 6) S.checkins.shift();
+      render();
+      toast('Monthly ease check-in saved locally');
+    };
+    if ($('#addWord')) $('#addWord').onclick = () => {
+      const val = ($('#newWord').value || '').trim();
+      if (!val) return;
+      S.words.unshift({w:val, reps:0, smooth:2});
+      render();
+      toast('Added "' + val + '" to feared-word mastery');
+    };
+  }
+
+  function render() {
+    const map = {home:viewHome, breathe:viewBreathe, gates:viewSpeak, progress:viewProgress};
+    $('#view').innerHTML = (map[S.tab] || viewHome)();
+    $$('#tabs button').forEach(b => {
+      if (b.getAttribute('data-tab') === S.tab) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
+    $('#modeBefore').setAttribute('aria-pressed', String(S.mode === 'before'));
+    $('#modeAfter').setAttribute('aria-pressed', String(S.mode === 'after'));
+    bindEvents();
+  }
+
+  $('#modeBefore').onclick = () => { S.mode = 'before'; render(); };
+  $('#modeAfter').onclick = () => { S.mode = 'after'; render(); };
+  $('#closeSheet').onclick = closeSheet;
+  $('#scrim').onclick = closeSheet;
+  $('#openDiffNotes').onclick = () => openSheet('What changed in v23 (8 upgrades)', ''
+    + '<div class="group" style="margin-top:12px">'
+    + '<div class="li"><span class="grow"><span class="tt">1. Pre-call contrast &amp; icon fix</span><span class="ds">Widens .relief-card scrim so "aloud." stays legible + adds favicon link.</span></span></div>'
+    + '<div class="li"><span class="grow"><span class="tt">2. Active "Tailored" badges</span><span class="ds">Shows which feared word/sound is woven in (fixes Stamurai complaint).</span></span></div>'
+    + '<div class="li"><span class="grow"><span class="tt">3. Context openers + 2-turn curveball</span><span class="ds">Switch Work / Phone / Pushback on Home and rehearse a live follow-up offline.</span></span></div>'
+    + '<div class="li"><span class="grow"><span class="tt">4. 10s Easy Onset audio demo</span><span class="ds">Hear what a soft breath-led start sounds like before recording.</span></span></div>'
+    + '<div class="li"><span class="grow"><span class="tt">5. Live dock + Vocal energy row</span><span class="ds">In-drill +/-10 wpm + Vocal energy spread without penalizing calm pauses.</span></span></div>'
+    + '<div class="li"><span class="grow"><span class="tt">6. Stuttering Modification drills</span><span class="ds">Adds Pull-out, Cancellation, and Voluntary stutter flows in Speak.</span></span></div>'
+    + '<div class="li"><span class="grow"><span class="tt">7. DSP trends, S24 check-in &amp; wordStats</span><span class="ds">Persists wpm/soft-starts per drill, monthly ease check-in, and word weights.</span></span></div>'
+    + '<div class="li"><span class="grow"><span class="tt">8. Capacitor iOS previews</span><span class="ds">AVAudioEngine DAF/FAF (40-200ms), Tide WidgetKit, and offline notifications.</span></span></div>'
+    + '</div>');
+
+  render();
+})();
+</script>
+</body>
+</html>

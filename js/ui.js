@@ -175,6 +175,11 @@ $('#snd').onclick = () => {
     stopAmbient();
   }
 };
+const runCloseBtn = $('#runClose');
+if (runCloseBtn) runCloseBtn.onclick = () => {
+  if ($('#end', runFoot)) askEnd();
+  else stopRun();
+};
 
 export function choiceRow(name, opts, sel, lab, label) {
   return '<div class="seg" role="group"' + (label ? ' aria-label="' + esc(label) + '"' : '') + '>' + opts.map(v => '<button type="button" class="segb" data-ch="' + name + '" data-v="' + esc(v) + '" aria-pressed="' + (String(v) === String(sel)) + '"><b>' + esc(lab ? lab(v) : v) + '</b></button>').join('') + '</div>';

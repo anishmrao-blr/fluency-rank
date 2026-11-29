@@ -104,7 +104,7 @@ export function tidePacer(o) {
   startAmbient();
   setDarkCover(true);
   const mode = app.S.pacerStyle === 'tide' ? 'tide' : 'bloom';
-  setRun('<div class="tp-ui"><h2 class="h-t">' + esc(o.title) + '</h2>' + (o.head || '') + '<div class="tp-meta"><span id="tpCy"></span><span id="tpRem"></span><button type="button" class="mode-chip" id="tpAmb" aria-pressed="' + String(!!app.S.ambient) + '" aria-label="Toggle ambient rain">' + (app.S.ambient ? 'Rain on' : 'Rain off') + '</button><button type="button" class="mode-chip" id="tpMode" aria-label="Switch pacer visual">' + (mode === 'bloom' ? 'Orb view' : 'Tide view') + '</button></div><p class="tp-say" id="tpSay"></p></div>'
+  setRun('<div class="tp-ui"><h2 class="h-t">' + esc(o.title) + '</h2>' + (o.head || '') + '<div class="tp-meta"><span id="tpCy"></span><span id="tpRem"></span><button type="button" class="mode-chip" id="tpAmb" aria-pressed="' + String(!!app.S.ambient) + '" aria-label="Toggle ambient rain">' + (app.S.ambient ? 'Rain on' : 'Rain off') + '</button><button type="button" class="mode-chip" id="tpMode" aria-label="Switch pacer visual">' + (mode === 'bloom' ? 'Orb view' : 'Tide view') + '</button></div>' + (o.skipLabel ? '<button type="button" class="lnk lnk-clean" id="tpSkip" style="color:var(--sounding);align-self:center">' + esc(o.skipLabel) + '</button>' : '') + '<p class="tp-say" id="tpSay"></p></div>'
     + '<p class="sr" aria-live="polite" id="tpLive"></p>'
     + '<div class="tp' + (reduceMotion ? ' rm' : '') + (mode === 'bloom' ? ' bloom-on' : '') + '" id="tp" aria-hidden="true">'
     + '<div class="tp-bloom" id="tpB"><div class="tp-petals"><span></span><span></span><span></span><span></span></div><div class="tp-core"></div></div>'
@@ -130,6 +130,14 @@ export function tidePacer(o) {
     ambBtn.setAttribute('aria-pressed', String(app.S.ambient));
     if (app.S.ambient) { primeAudio(); startAmbient(); } else stopAmbient();
   };
+  let aborted = false;
+  const skipBtn = $('#tpSkip');
+  if (skipBtn && o.onSkip) skipBtn.onclick = () => {
+    aborted = true;
+    cancelAnimationFrame(T.raf);
+    releaseWakeLock(); stopVoice(); stopAmbient();
+    o.onSkip();
+  };
   /* ...and it ends above the End control, so low water and the count never run under it. The water
      body still reaches the bottom of the screen. Measured once, before any End confirmation opens. */
   const footH = ($('#runFoot') || {}).offsetHeight || 0;
@@ -146,6 +154,7 @@ export function tidePacer(o) {
   };
   let last = '';
   const frame = () => {
+    if (aborted) return;
     const el = elapsed();
     if (el >= totalS) { if (!reduceMotion) place(LOW); releaseWakeLock(); stopVoice(); stopAmbient(); cue('end'); o.onDone(Math.round(totalS / cycS)); return; }
     const idx = Math.floor(el / cycS), pos = el - idx * cycS;

@@ -1,5 +1,5 @@
 import {$, $$, esc, dstr, dayNum, numStr, weekStartNum} from './util.js';
-import {RANKS, rankOf, levelOf, STAT_KEYS, STAT_N, TYPE_N, WPM, STALL, ANCHORS, PATTERNS, BREATH_GOALS, BREATH_ALL, MISSIONS, TITLES, CONTEXTS} from './content.js';
+import {RANKS, rankOf, levelOf, STAT_KEYS, STAT_N, TYPE_N, WPM, STALL, ANCHORS, PATTERNS, BREATH_GOALS, BREATH_ALL, MISSIONS, TITLES, CONTEXTS, MOD_DRILLS, paceLabel} from './content.js';
 import {app, updateSync} from './state.js';
 import {practicedThisWeek, rollDay, questProgress, generalizationPlan} from './rules.js';
 import {toast, bar, emblem, ICON, sheetOpen} from './ui.js';
@@ -56,35 +56,39 @@ const CARD_IMG = {
 export function viewHome() {
   const qp = questProgress();
   const due = isReminderDue();
-  const hint = qp.done === 2 ? 'Both done today.' : qp.items[0].ok ? '1 drill left today · +40 XP' : qp.items[1].ok ? '1 breath left today · +40 XP' : (due ? 'Time for today’s 5-min session.' : '1 min breath + 1 drill.');
-  return '<div class="home">' + titleBar('Today', '<button type="button" class="icb" data-act="settings" aria-label="Settings">' + ICON.gear + '</button>')
-    + '<section class="tide-inline" aria-label="This week"><p class="nums">This week ' + practicedThisWeek() + ' of 5' + (app.S.best > 0 ? ' · Best run ' + app.S.best : '') + '</p>' + weekHtml() + '</section>'
-    + '<section class="pcard hero-card mesh-hero" aria-label="Daily session">'
-    + CARD_IMG.hero
-    + '<span class="pc-pill' + (due ? ' mint' : '') + '">' + (due ? 'Due today · ' : '') + 'Today ' + qp.done + ' of ' + qp.total + ' · 5 min</span>'
-    + '<h2 class="pc-title">Daily voice session</h2>'
-    + '<p class="pc-sub">' + hint + '</p>'
-    + '<div class="goal-bar" aria-hidden="true"><i class="' + (qp.done >= 1 ? 'on' : '') + '"></i><i class="' + (qp.done >= 2 ? 'on' : '') + '"></i></div>'
-    + '<button type="button" class="pc-cta" data-act="session">Start daily session · 5 min</button>'
-    + '</section>'
+  const hint = qp.done === 2 ? 'Both done today.' : qp.items[0].ok ? '1 speaking drill left today.' : qp.items[1].ok ? '1 breath left today.' : (due ? 'Time for today’s 5-min practice.' : '1 min breath + 1 speaking drill.');
+  const words = (app.S.fearedWords || []).slice(0, 2);
+  return '<div class="home">'
+    + '<div>' + titleBar('Today', '<button type="button" class="icb" data-act="settings" aria-label="Settings">' + ICON.gear + '</button>')
+    + '<p class="home-lead">Steady breath and speech practice before calls and daily speaking.</p></div>'
+    + '<section class="tide-inline" aria-label="Weekly goal"><p class="nums">Weekly goal: ' + practicedThisWeek() + ' of 5 days' + (app.S.best > 0 ? ' · Best run ' + app.S.best : '') + '</p>' + weekHtml() + '</section>'
     + '<section class="pcard relief-card mesh-speak" aria-label="Pre-call reset">'
     + CARD_IMG.speak
-    + '<span class="pc-pill">90 seconds · Pre-call</span>'
-    + '<p class="pc-sub">3 sighs + say your opening line aloud.</p>'
-    + '<button type="button" class="pc-cta ghost" data-act="speak">I’m about to speak</button>'
+    + '<span class="pc-pill">90 seconds · Before a call</span>'
+    + '<p class="pc-sub">3 sighs + your opening line aloud.</p>'
+    + '<button type="button" class="pc-cta ghost" data-act="speak">I’m about to speak · 90s</button>'
+    + '</section>'
+    + '<section class="pcard hero-card mesh-hero" aria-label="Daily practice">'
+    + CARD_IMG.hero
+    + '<span class="pc-pill' + (due ? ' mint' : '') + '">' + (due ? 'Due today · ' : '') + 'Today ' + qp.done + ' of ' + qp.total + ' · 5 min</span>'
+    + '<h2 class="pc-title">Daily 5-min practice</h2>'
+    + '<p class="pc-sub">' + hint + '</p>'
+    + (words.length ? '<span class="tailor-tag">Includes your words: ' + esc(words.join(', ')) + '</span>' : '')
+    + '<div class="goal-bar" aria-hidden="true"><i class="' + (qp.done >= 1 ? 'on' : '') + '"></i><i class="' + (qp.done >= 2 ? 'on' : '') + '"></i></div>'
+    + '<button type="button" class="pc-cta" data-act="session">Start daily practice · 5 min</button>'
     + '</section>'
     + '<div class="home-chips">'
-    + '<button type="button" class="chip-card" data-act="short">Low energy? Short version</button>'
-    + (!app.S.proofDone ? '<button type="button" class="chip-card accent" data-act="proof">3-min voice proof</button>' : '')
+    + '<button type="button" class="chip-card" data-act="short">Short on time? 2-min reset</button>'
+    + (!app.S.proofDone ? '<button type="button" class="chip-card accent" data-act="proof">Before &amp; after check (3 min)</button>' : '')
     + '</div></div>';
 }
 
 /* ---------- Breathe (State-Mapped Editorial Art + Mesh 2x2 Goal Cards) ---------- */
 const GOAL_MEDIA = {
-  calm:{cls:'mesh-calm', art:'calm', tag:'Cyclic sigh'},
-  speak:{cls:'mesh-speak', art:'speak', tag:'Voice exhale'},
-  focus:{cls:'mesh-focus', art:'focus', tag:'Box 4·4·4·4'},
-  wind:{cls:'mesh-wind', art:'wind', tag:'Extended 4·8'}
+  calm:{cls:'mesh-calm', art:'calm', tag:'2 inhales, long exhale', sub:'Settle nerves fast'},
+  speak:{cls:'mesh-speak', art:'speak', tag:'Voice on exhale', sub:'Ease into your first words'},
+  focus:{cls:'mesh-focus', art:'focus', tag:'4 · 4 · 4 · 4', sub:'Steady box rhythm'},
+  wind:{cls:'mesh-wind', art:'wind', tag:'4 in, 8 out', sub:'Slow exhale before rest'}
 };
 export function viewBreathe() {
   const mins = app.S.breathMins || 3;
@@ -95,7 +99,7 @@ export function viewBreathe() {
       + (CARD_IMG[med.art] || '')
       + '<span class="pc-pill">' + esc(med.tag) + '</span>'
       + '<span class="gc-name">' + esc(g.n) + '</span>'
-      + '<span class="gc-sub">' + esc(PATTERNS[g.pat].n) + '</span>'
+      + '<span class="gc-sub">' + esc(med.sub) + '</span>'
       + '</button>';
   }).join('');
   const all = BREATH_ALL.map(k => {
@@ -108,7 +112,7 @@ export function viewBreathe() {
     + '<details class="clean-disc"><summary>All techniques &amp; custom</summary><div class="group" role="group" aria-label="All techniques">' + all + '</div></details>';
 }
 
-/* ---------- Speak (Visual Studio Hero + 2-Col Drill Cards + Stepping Stones) ---------- */
+/* ---------- Speak (Visual Studio Hero + 2-Col Drill Cards + Stuck-word recovery + Stepping Stones) ---------- */
 export function courseHtml() {
   const rec = recommendedMission();
   return '<ol class="course">' + MISSIONS.map((m, i) => {
@@ -120,20 +124,27 @@ export function viewGates() {
   const challenge = rankOf(app.S.xp) >= 1;
   const doneSteps = MISSIONS.filter(m => missionStats(m.id).n > 0).length;
   const recId = recommendedMission(), recM = MISSIONS.find(m => m.id === recId) || MISSIONS[0];
+  const curWpm = WPM[app.S.rung];
+  const modDone = app.S.modDone || {};
+  const firstWord = (app.S.fearedWords || [])[0];
   return titleBar('Speak')
     + '<div class="speak-grid" role="group" aria-label="Drills">'
     + '<button type="button" class="pcard drill-hero mesh-studio" data-act="read" aria-label="Open Read aloud">'
     + CARD_IMG.studio
-    + '<span class="pc-pill">' + WPM[app.S.rung] + ' wpm · 2 min</span>'
+    + '<span class="pc-pill">' + paceLabel(curWpm) + ' (' + curWpm + ' wpm) · 2 min</span>'
     + '<span class="pc-title">Read aloud</span>'
-    + '<span class="pc-sub">Soft starts + live recording</span>'
+    + '<span class="pc-sub">Hear a 10s demo, then practise gentle starts</span>'
     + '<span class="wave-mini" aria-hidden="true"><i style="height:36%"></i><i style="height:68%"></i><i style="height:92%"></i><i style="height:52%"></i><i style="height:82%"></i><i style="height:40%"></i><i style="height:96%"></i><i style="height:62%"></i><i style="height:34%"></i><i style="height:76%"></i><i style="height:52%"></i><i style="height:86%"></i></span>'
     + '</button>'
     + '<div class="drill-pair">'
-    + '<button type="button" class="dcard" data-act="raid" aria-label="Open Word warm-up"><span class="dmeta warm">45 s · Flow</span><span class="tt">Word warm-up</span><span class="ds">Say words on the out-breath</span></button>'
-    + '<button type="button" class="dcard" data-act="cold" aria-label="Open Practice questions"><span class="dmeta cool">60 s · Live</span><span class="tt">Practice questions</span><span class="ds">Answer on the spot</span></button>'
+    + '<button type="button" class="dcard" data-act="raid" aria-label="Open Word warm-up"><span class="dmeta warm">45 s · Flow</span><span class="tt">Word warm-up</span><span class="ds">Say words on the out-breath' + (app.S.hard ? ' (' + esc(app.S.hard.slice(0, 3).split('').join(' & ')) + ')' : '') + '</span></button>'
+    + '<button type="button" class="dcard" data-act="cold" aria-label="Open Practice questions"><span class="dmeta cool">60 s · Live</span><span class="tt">Practice questions</span><span class="ds">' + (firstWord ? 'Includes “' + esc(firstWord) + '”' : 'Answer on the spot') + '</span></button>'
     + '</div>'
     + (challenge ? '<button type="button" class="dcard full" data-act="boss" aria-label="Open Challenge round"><span class="grow"><span class="dmeta dusk">5 questions · 5 min</span><span class="tt" style="display:block;margin-top:2px">Challenge round</span></span>' + ICON.chev + '</button>' : '')
+    + '</div>'
+    + gh('Stuck-word recovery')
+    + '<div class="group" role="group" aria-label="Stuck-word recovery">'
+    + MOD_DRILLS.map(m => rowBtn('mod', m.id, m.title + (modDone[m.id] ? ' · Done' : ''), m.sub, 'Open ' + m.title)).join('')
     + '</div>'
     + '<div class="step-summary">'
     + '<div class="ss-head"><span class="cap">Real-world steps · ' + doneSteps + ' of ' + MISSIONS.length + '</span><span class="cap">Optional</span></div>'
@@ -161,63 +172,103 @@ export function roughPatch() {
 export function viewProgress() {
   const ri = rankOf(app.S.xp), R = RANKS[ri], N = RANKS[ri + 1], lvl = levelOf(app.S.xp), into = app.S.xp - (lvl - 1) * 150;
   const days = Object.keys(app.S.days).length;
+  const wkDays = practicedThisWeek();
+  const curWpm = WPM[app.S.rung];
   const titles = TITLES.filter(t => app.S.titles.indexOf(t.id) >= 0);
   const field = app.S.log.filter(e => e.type === 'field' && e.pred != null).slice(-10);
   const items = app.S.log.slice(-12).reverse();
   const doneSteps = MISSIONS.filter(m => missionStats(m.id).n > 0).length;
+
   let h = titleBar('Progress');
   if (roughPatch()) h += '<p class="gf" style="margin-top:12px">Your last three ratings were low. That happens to everyone. Slow your pace, keep sessions short, and if you have a speech therapist, this is a good time to check in.</p>';
-  h += '<div class="group rank-banner"><div class="rankcard">' + emblem(R.r) + '<div class="grow"><span class="tt">Level ' + lvl + '</span>' + bar(into / 150 * 100) + '<span class="ds num">' + into + ' of 150 XP to level ' + (lvl + 1) + '</span><span class="ds num">' + (N ? (N.xp - app.S.xp).toLocaleString() + ' XP to Rank ' + N.r : 'Top rank') + ' · ' + app.S.xp.toLocaleString() + ' XP in all</span></div></div></div>';
-  let insight = 'Your first 5-minute session starts your weekly tide and pace trend.';
-  if (app.S.proofColdRate != null && app.S.proofPacedRate != null && app.S.proofPacedRate > app.S.proofColdRate) {
-    insight = 'After 2 minutes of breathing, your baseline fluency rose from ' + app.S.proofColdRate + ' to ' + app.S.proofPacedRate + ' of 5.';
-  } else if (field.length) {
-    const pa = field.reduce((s, e) => s + e.pred, 0) / field.length, aa = field.reduce((s, e) => s + e.act, 0) / field.length;
-    if (pa - aa >= 1) insight = 'Real conversations ran easier than you expected by ' + (pa - aa).toFixed(1) + ' points.';
-  } else if (practicedThisWeek() >= 3) {
-    insight = 'You practised ' + practicedThisWeek() + ' days this week. Short, steady sessions build the habit.';
-  } else if (days > 0) {
-    insight = days + ' practice day' + (days === 1 ? '' : 's') + ' logged so far. Every single day counts.';
-  }
-  const plan = generalizationPlan(app.S);
-  h += '<div class="journey-card">'
-    + '<div class="j-head"><span class="insight-k">Adaptive journey</span><span class="j-trend">' + esc(plan.trend) + '</span></div>'
-    + '<ol class="j-ladder" aria-label="Generalization ladder">'
-    + plan.stages.map((st, idx) => '<li class="' + (idx < plan.stage ? 'done' : idx === plan.stage ? 'now' : '') + '"><i>' + (idx + 1) + '</i><span>' + esc(st) + '</span></li>').join('')
-    + '</ol>'
-    + '<p class="insight-v">' + esc(insight) + '</p>'
-    + '<p class="ds">' + esc(plan.summary) + '</p>'
-    + '<button type="button" class="btn btn-s btn-sm" data-act="nextStep" data-v="' + esc(plan.next.act + ':' + (plan.next.val || '')) + '">' + esc(plan.next.label) + '</button>'
+
+  /* 1. Calm adult consistency lead */
+  h += '<div class="milestone-card" style="margin-top:12px">'
+    + '<div><span class="cap">Consistency</span>'
+    + '<h2 class="h-t" style="margin-top:2px">' + days + ' practice day' + (days === 1 ? '' : 's') + '</h2>'
+    + '<p class="ds">Weekly goal: ' + wkDays + ' of 5 days · Pace target: ' + paceLabel(curWpm) + ' (' + curWpm + ' wpm)</p></div>'
+    + '<span class="w-badge ' + (wkDays >= 3 ? 'steady' : 'watch') + '">' + (wkDays >= 3 ? 'Steady' : 'Building') + '</span>'
     + '</div>';
-  h += '<div class="kpi-grid">'
-    + '<div class="kpi-card"><span class="cap">Practice days</span><b class="kpi-val num">' + days + '</b></div>'
-    + '<div class="kpi-card"><span class="cap">This week</span><b class="kpi-val num">' + practicedThisWeek() + ' of 5</b></div>'
-    + '<div class="kpi-card"><span class="cap">Real steps</span><b class="kpi-val num">' + doneSteps + ' of ' + MISSIONS.length + '</b></div>'
-    + '<div class="kpi-card"><span class="cap">Pace target</span><b class="kpi-val num">' + WPM[app.S.rung] + ' wpm</b></div>'
+
+  /* 2. Voice progress sparklines from recorded DSP logs */
+  const dspLogs = app.S.log.filter(e => e.dsp && (e.dsp.wpm != null || e.dsp.easyOnsetPct != null)).slice(-6);
+  const softVals = dspLogs.map(e => e.dsp.easyOnsetPct).filter(v => v != null);
+  const wpmVals = dspLogs.map(e => e.dsp.wpm).filter(v => v != null);
+  const lastSoft = softVals.length ? softVals[softVals.length - 1] : null;
+  const softDelta = softVals.length >= 2 ? (lastSoft - softVals[0]) : null;
+  const lastWpm = wpmVals.length ? wpmVals[wpmVals.length - 1] : null;
+  h += gh('Voice progress' + (dspLogs.length ? ' (Last ' + dspLogs.length + ' recorded)' : ''));
+  h += '<div class="trend-grid">'
+    + '<div class="trend-box"><div class="trend-head"><span class="cap">Gentle starts</span>'
+    + (softDelta != null ? '<span class="w-badge ' + (softDelta >= 0 ? 'steady' : 'watch') + '">' + (softDelta >= 0 ? '+' : '') + softDelta + '%</span>' : '')
+    + '</div><b class="trend-val num">' + (lastSoft != null ? lastSoft + '%' : '-') + '</b>'
+    + (softVals.length ? '<div class="spark" aria-hidden="true">' + softVals.map((v, i) => '<i class="' + (i === softVals.length - 1 ? 'last' : '') + '" style="height:' + Math.max(6, Math.round(v * 0.36)) + 'px"></i>').join('') + '</div>' : '<p class="cap">Record a Read aloud take to see gentle-start trends.</p>')
+    + '</div>'
+    + '<div class="trend-box"><div class="trend-head"><span class="cap">Speaking pace</span>'
+    + (lastWpm != null ? '<span class="w-badge steady">' + esc(paceLabel(lastWpm)) + '</span>' : '')
+    + '</div><b class="trend-val num">' + (lastWpm != null ? lastWpm + ' wpm' : '-') + '</b>'
+    + (wpmVals.length ? '<div class="spark" aria-hidden="true">' + wpmVals.map((v, i) => '<i class="' + (i === wpmVals.length - 1 ? 'last' : '') + '" style="height:' + Math.max(6, Math.round((Math.min(180, v) / 160) * 36)) + 'px"></i>').join('') + '</div>' : '<p class="cap">Your pace from recorded reads shows here.</p>')
+    + '</div></div>'
+    + '<p class="gf">Measured privately on this device. Calm pauses are never penalized.</p>';
+
+  /* 3. Your tough words tracker */
+  const words = app.S.fearedWords || [];
+  const ws = app.S.wordStats || {};
+  h += gh('Your tough words');
+  h += '<div class="group">'
+    + (words.length ? words.slice(0, 8).map(w => {
+      const st = ws[w.toLowerCase()] || {reps:0, smooth:0};
+      const badgeCls = st.smooth >= 2 ? 'steady' : st.reps > 0 ? 'watch' : '';
+      const badgeTxt = st.smooth >= 2 ? 'Getting easier' : st.reps > 0 ? 'Practising' : 'New';
+      return '<div class="li"><span class="grow"><span class="tt">' + esc(w) + '</span><span class="ds">Practised ' + st.reps + ' ' + (st.reps === 1 ? 'time' : 'times') + (st.smooth ? ' · ' + st.smooth + ' smooth' : '') + '</span></span><span class="w-badge ' + badgeCls + '">' + badgeTxt + '</span></div>';
+    }).join('') : '<div class="li"><span class="ds">Add words you tend to avoid so drills weave them in calmly.</span></div>')
+    + '<div class="field"><label for="newToughWord">Add a word you avoid</label><div class="row"><input type="text" id="newToughWord" maxlength="32" placeholder="e.g. schedule, budget" autocomplete="off"><button type="button" class="btn btn-s btn-sm" data-act="addToughWord">Add</button></div></div>'
     + '</div>';
-  h += gh('Weekly activity') + '<div class="group"><div class="sumbox">' + weekHtml() + '</div></div>';
-  h += gh('Titles') + '<div class="group">' + (titles.length ? titles.map(t => '<div class="li"><span class="tt">' + esc(t.n) + '</span></div>').join('') : '<div class="li"><span class="ds">Titles arrive at milestones, such as your first real-world step and your seventh practice day.</span></div>') + '</div>';
-  h += gh('Stats') + '<div class="group">' + STAT_KEYS.map(k => { const p = app.S.stats[k] || 0; return '<div class="li stat"><span>' + STAT_N[k] + '</span>' + bar(p % 100) + '<span class="vl">Lv ' + (1 + Math.floor(p / 100)) + '</span></div>'; }).join('') + '<div class="li"><span class="grow">Reading pace target</span><span class="vl">' + WPM[app.S.rung] + ' wpm</span></div></div>';
-  h += gh('Practice mosaic') + '<div class="group">' + mosaicHtml() + '</div><p class="gf">One cell per practice day, so a gap leaves no hole. ' + days + ' practice day' + (days === 1 ? '' : 's') + ' so far. In one UCL study a new routine took 66 days on average to feel automatic, and a missed day did not derail it.</p>';
+
+  /* 4. Monthly speaking ease check-in */
+  const cks = (app.S.checkins || []).slice(-6);
+  const lastCk = cks.length ? cks[cks.length - 1] : {avoid:3, tens:3};
+  h += gh('Monthly speaking ease check-in');
+  h += '<div class="group"><div class="sumbox">'
+    + '<div class="sc-head"><span class="sc-title">How speaking feels over time</span><span class="cap">Lower bar = easier</span></div>'
+    + (cks.length ? '<div class="checkin-bars">' + cks.map((c, idx) => '<div class="cb-col' + (idx === cks.length - 1 ? ' now' : '') + '"><i style="height:' + Math.max(6, Math.round(c.avoid * 9)) + 'px"></i><span>' + esc(c.label) + '</span></div>').join('') + '</div>' : '<p class="ds">Save your first check-in below to track speaking ease month by month.</p>')
+    + '<label class="lab" for="ckAvoid">Avoiding words (1 rarely to 5 often): <span id="ckAvoidV" class="num">' + lastCk.avoid + '</span></label><input type="range" id="ckAvoid" min="1" max="5" step="1" value="' + lastCk.avoid + '">'
+    + '<label class="lab" for="ckTens">Speaking tension (1 relaxed to 5 tight): <span id="ckTensV" class="num">' + lastCk.tens + '</span></label><input type="range" id="ckTens" min="1" max="5" step="1" value="' + lastCk.tens + '">'
+    + '<button type="button" class="btn btn-s btn-sm" data-act="saveCheckin">Save check-in</button>'
+    + '</div></div>';
+
+  /* 5. Collapsible secondary sections (keeps all existing data, RPG layer & therapist summary accessible without clutter) */
   const daysSinceReeval = app.S.lastReeval ? dayNum(dstr()) - dayNum(app.S.lastReeval) : 99;
-  h += gh('Then and now') + '<div class="group"><div class="sumbox" id="proofBox">';
+  let proofBody = '';
   if (app.S.proofDone && (app.S.proofColdRate != null || app.S.reevalRate != null)) {
     const latestMeta = app.S.reevalMeta || app.S.proofPacedMeta;
     const latestRate = app.S.reevalRate != null ? app.S.reevalRate : app.S.proofPacedRate;
-    h += '<p class="ds">Baseline cold read: fluency ' + (app.S.proofColdRate != null ? app.S.proofColdRate + ' of 5' : '—') + ' · Latest: ' + (latestRate != null ? latestRate + ' of 5' : '—') + '.</p>'
+    proofBody += '<p class="ds">Then and now · Baseline cold read: fluency ' + (app.S.proofColdRate != null ? app.S.proofColdRate + ' of 5' : '-') + ' · Latest: ' + (latestRate != null ? latestRate + ' of 5' : '-') + '.</p>'
       + '<div id="proofPlayers"></div>'
       + (latestMeta ? measuresHtml(latestMeta) : '')
       + '<button type="button" class="btn btn-s" data-act="reeval">' + (daysSinceReeval >= 7 ? 'Weekly re-record due (+50 XP)' : 'Record a fresh comparison') + '</button>';
   } else {
-    h += '<p class="ds">Record a 20-second baseline, breathe for 2 minutes, and hear the shift on your own phone.</p><button type="button" class="btn btn-s" data-act="proof">Start 3-min before/after check</button>';
+    proofBody += '<p class="ds">Record a 20-second baseline, breathe for 2 minutes, and hear the shift on your own phone.</p><button type="button" class="btn btn-s" data-act="proof">Before &amp; after check (3 min)</button>';
   }
-  h += '</div></div>';
+  h += '<details class="clean-disc"><summary>Before &amp; after voice check</summary><div class="group"><div class="sumbox" id="proofBox">' + proofBody + '</div></div></details>';
+
+  h += '<details class="clean-disc"><summary>66-day practice calendar (' + days + ' ' + (days === 1 ? 'day' : 'days') + ')</summary><div class="group">' + mosaicHtml() + '<p class="gf" style="padding:0 16px 12px;margin:0">One cell per practice day, so a gap leaves no hole. ' + days + ' practice day' + (days === 1 ? '' : 's') + ' so far. In one UCL study a new routine took 66 days on average to feel automatic, and a missed day did not derail it.</p></div></details>';
+
+  const plan = generalizationPlan(app.S);
+  let detailStats = '<div class="group rank-banner" style="margin-top:0"><div class="rankcard">' + emblem(R.r) + '<div class="grow"><span class="tt">Level ' + lvl + '</span>' + bar(into / 150 * 100) + '<span class="ds num">' + into + ' of 150 XP to level ' + (lvl + 1) + '</span><span class="ds num">' + (N ? (N.xp - app.S.xp).toLocaleString() + ' XP to Rank ' + N.r : 'Top rank') + ' · ' + app.S.xp.toLocaleString() + ' XP in all</span></div></div></div>';
+  detailStats += '<div class="journey-card"><div class="j-head"><span class="insight-k">Adaptive journey</span><span class="j-trend">' + esc(plan.trend) + '</span></div><ol class="j-ladder" aria-label="Generalization ladder">' + plan.stages.map((st, idx) => '<li class="' + (idx < plan.stage ? 'done' : idx === plan.stage ? 'now' : '') + '"><i>' + (idx + 1) + '</i><span>' + esc(st) + '</span></li>').join('') + '</ol><p class="ds">' + esc(plan.summary) + '</p><button type="button" class="btn btn-s btn-sm" data-act="nextStep" data-v="' + esc(plan.next.act + ':' + (plan.next.val || '')) + '">' + esc(plan.next.label) + '</button></div>';
+  detailStats += '<div class="kpi-grid"><div class="kpi-card"><span class="cap">Practice days</span><b class="kpi-val num">' + days + '</b></div><div class="kpi-card"><span class="cap">Real steps</span><b class="kpi-val num">' + doneSteps + ' of ' + MISSIONS.length + '</b></div></div>';
+  detailStats += gh('Weekly activity') + '<div class="group"><div class="sumbox">' + weekHtml() + '</div></div>';
+  detailStats += gh('Titles') + '<div class="group">' + (titles.length ? titles.map(t => '<div class="li"><span class="tt">' + esc(t.n) + '</span></div>').join('') : '<div class="li"><span class="ds">Titles arrive at milestones, such as your first real-world step and your seventh practice day.</span></div>') + '</div>';
+  detailStats += gh('Stats') + '<div class="group">' + STAT_KEYS.map(k => { const p = app.S.stats[k] || 0; return '<div class="li stat"><span>' + STAT_N[k] + '</span>' + bar(p % 100) + '<span class="vl">Lv ' + (1 + Math.floor(p / 100)) + '</span></div>'; }).join('') + '<div class="li"><span class="grow">Reading pace target</span><span class="vl">' + WPM[app.S.rung] + ' wpm</span></div></div>';
   if (field.length) {
     const pa = field.reduce((s, e) => s + e.pred, 0) / field.length, aa = field.reduce((s, e) => s + e.act, 0) / field.length, badN = field.filter(e => e.bad >= 1).length;
-    h += gh('Predictions and reality') + '<div class="group"><div class="li"><span class="grow">Expected anxiety, average</span><span class="vl">' + pa.toFixed(1) + ' of 10</span></div><div class="li"><span class="grow">Actual anxiety, average</span><span class="vl">' + aa.toFixed(1) + ' of 10</span></div><div class="li"><span class="grow">Went badly, partly or fully</span><span class="vl">' + badN + ' of ' + field.length + '</span></div></div><p class="gf">' + (pa - aa >= 1.5 ? 'Real conversations have been easier than you predicted. That gap is a reason to move up a step.' : (aa - pa >= 1.5 ? 'Real conversations have run harder than predicted. Spend longer on the current step.' : 'Your predictions track reality well.')) + '</p>';
+    detailStats += gh('Predictions and reality') + '<div class="group"><div class="li"><span class="grow">Expected anxiety, average</span><span class="vl">' + pa.toFixed(1) + ' of 10</span></div><div class="li"><span class="grow">Actual anxiety, average</span><span class="vl">' + aa.toFixed(1) + ' of 10</span></div><div class="li"><span class="grow">Went badly, partly or fully</span><span class="vl">' + badN + ' of ' + field.length + '</span></div></div><p class="gf">' + (pa - aa >= 1.5 ? 'Real conversations have been easier than you predicted. That gap is a reason to move up a step.' : (aa - pa >= 1.5 ? 'Real conversations have run harder than predicted. Spend longer on the current step.' : 'Your predictions track reality well.')) + '</p>';
   }
-  h += gh('Recent sessions') + '<div class="group log">' + (items.length ? items.map(e => '<div class="li"><span class="grow"><span class="tt">' + esc(TYPE_N[e.type] || e.type) + (e.score != null ? ' · fluency ' + e.score : '') + '</span><span class="ds">' + esc(new Date(e.t).toLocaleString([], {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})) + (e.meta ? ' · ' + esc(e.meta) : '') + '</span></span><span class="vl">+' + e.xp + '</span></div>').join('') : '<div class="li"><span class="ds">Nothing logged yet. Finish a drill and it appears here.</span></div>') + '</div>';
-  h += gh('For your speech therapist') + '<div class="group"><div class="sumbox"><p class="ds">A plain summary of the last 14 days to bring to a session.</p><textarea id="sum" readonly aria-label="Summary for your speech therapist"></textarea><button type="button" class="btn btn-s" data-act="copysum">Copy summary</button><p class="ds" id="summsg" role="status"></p></div></div>';
+  detailStats += gh('Recent sessions') + '<div class="group log">' + (items.length ? items.map(e => '<div class="li"><span class="grow"><span class="tt">' + esc(TYPE_N[e.type] || e.type) + (e.score != null ? ' · fluency ' + e.score : '') + '</span><span class="ds">' + esc(new Date(e.t).toLocaleString([], {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})) + (e.meta ? ' · ' + esc(e.meta) : '') + '</span></span><span class="vl">+' + e.xp + '</span></div>').join('') : '<div class="li"><span class="ds">Nothing logged yet. Finish a drill and it appears here.</span></div>') + '</div>';
+  h += '<details class="clean-disc"><summary>Milestones, stats &amp; recent sessions</summary><div style="padding-top:12px">' + detailStats + '</div></details>';
+
+  h += '<details class="clean-disc"><summary>Summary for your speech therapist</summary><div class="group"><div class="sumbox"><p class="ds">A plain summary of the last 14 days to bring to a session.</p><textarea id="sum" readonly aria-label="Summary for your speech therapist"></textarea><button type="button" class="btn btn-s" data-act="copysum">Copy summary</button><p class="ds" id="summsg" role="status"></p></div></div></details>';
   return h;
 }
 export function summaryText() {
@@ -285,7 +336,7 @@ export function settingsHtml() {
     + gh('Backup') + '<div class="group"><div class="field"><p class="ds" id="sync" role="status"></p><div class="row"><button type="button" class="btn btn-s btn-sm" data-act="export">Export backup</button><button type="button" class="btn btn-s btn-sm" data-act="importFile">Import backup</button></div><input type="file" id="bkfile" accept="application/json,.json" hidden><p class="ds" id="bkmsg" role="status"></p></div><details class="bk-raw"><summary>Paste or copy backup text</summary><div class="field"><label for="bk">Backup text</label><textarea id="bk"></textarea><div class="row"><button type="button" class="btn btn-s btn-sm" data-act="copy">Copy text</button><button type="button" class="btn btn-s btn-sm" data-act="import">Load pasted backup</button></div></div></details></div><p class="gf">Export a file to move your progress to another device.</p>'
     + '<div class="group" style="margin-top:16px"><button type="button" class="li" data-act="reset" id="rst"><span class="grow tt" style="color:var(--tint)">Reset progress</span></button></div>'
     + gh('Help') + '<div class="help-stack">'
-    + '<details class="help-acc" open><summary>Practice, not therapy</summary><p class="ds">This app gives you somewhere to practise breathing and speaking techniques every day. It does not treat stammering or anxiety, and it cannot promise your stammer will go away. A speech therapist can assess you and tell you which techniques fit you.</p></details>'
+    + '<details class="help-acc" open><summary>About Finetune · Practice, not therapy</summary><p class="ds">Finetune is calm breathing and daily speech practice for adults who stammer or freeze under pressure. It does not treat stammering or anxiety, and it cannot promise your stammer will go away. A speech therapist can assess you and tell you which techniques fit you.</p></details>'
     + '<details class="help-acc"><summary>Finding a speech therapist</summary><p class="ds">Ask your doctor for a referral to a speech and language therapist (in the US, a speech-language pathologist). Directories and support groups: STAMMA in the UK (<a href="https://stamma.org" target="_blank" rel="noopener">stamma.org</a>), the National Stuttering Association (<a href="https://westutter.org" target="_blank" rel="noopener">westutter.org</a>), ASHA ProFind (<a href="https://www.asha.org/profind/" target="_blank" rel="noopener">asha.org/profind</a>) in the US, and The Indian Stammering Association in India.</p></details>'
     + '<details class="help-acc"><summary>Techniques in short</summary><p class="ds">Speak on a breath: breathe in quietly and begin as you breathe out. Easy onset: start the first sound softly, like a sigh turning into a word. Slow rate: stretch syllables a little. Phrase and pause: speak in short chunks. Pause, do not dodge: a silent pause is fine. To buy a moment: ' + STALL.slice(0, 3).map(s => '“' + esc(s) + '”').join(', ') + '.</p></details>'
     + '<details class="help-acc"><summary>Known limits &amp; privacy</summary><p class="ds">Everything stays on this device and works offline. Pace and pause measures are indicators of change, not a diagnosis. iOS web apps do not support native alarms or haptics yet; use Add to calendar for offline reminders.</p></details>'

@@ -4,7 +4,7 @@ import {parseFearedWords, parseName} from './personal.js';
 import {app, fresh, sanitize, save, initDb} from './state.js';
 import {rollDay} from './rules.js';
 import {toast, confirmModal, closeModal, primeAudio, openSheet, closeSheet, sheetOpen, dismissEnd} from './ui.js';
-import {runBreath, runRead, runRaid, runCold, runRitual, runField, runProof, runReeval, launchNext, startRun, SESSION, SHORT} from './drills.js';
+import {runBreath, runRead, runRaid, runCold, runRitual, runField, runProof, runReeval, runMod, launchNext, startRun, SESSION, SHORT} from './drills.js';
 import {clearClips, pruneExpiredClips} from './recorder.js';
 import {renderAll, renderSheet} from './views.js';
 
@@ -64,8 +64,23 @@ const ACT = {
   breath(t) { runBreath({pat:t.getAttribute('data-v'), mins:app.S.breathMins}); },
   read() { runRead(); }, raid() { runRaid(); }, cold() { runCold(false); },
   field() { runField(); },
+  mod(t) { runMod(t.getAttribute('data-v')); },
   proof() { runProof(); },
   reeval() { runReeval(); },
+  addToughWord() {
+    const el = $('#newToughWord'), raw = (el && el.value || '').trim();
+    const next = parseFearedWords([].concat(app.S.fearedWords || [], parseFearedWords(raw)));
+    if (!raw || next.length === (app.S.fearedWords || []).length) { toast('Enter a new word first'); return; }
+    app.S.fearedWords = next;
+    save(); renderAll(); toast('Added to your tough words');
+  },
+  saveCheckin() {
+    const av = Number($('#ckAvoid') && $('#ckAvoid').value || 3);
+    const tn = Number($('#ckTens') && $('#ckTens').value || 3);
+    const label = new Date().toLocaleDateString([], {month:'short', day:'numeric'});
+    app.S.checkins = (app.S.checkins || []).concat([{label, date:dstr(), avoid:av, tens:tn}]).slice(-24);
+    save(); renderAll(); toast('Speaking ease check-in saved');
+  },
   nextStep(t) {
     const parts = String(t.getAttribute('data-v') || '').split(':');
     launchNext({act:parts[0] || 'read', val:parts[1] || ''});
@@ -207,7 +222,7 @@ document.addEventListener('change', e => {
     app.S.contexts = CONTEXTS.map(c => c.id).filter(x => next.indexOf(x) >= 0);
     save();
   }
-  else if (id === 'opener') { app.S.opener = e.target.value.trim().slice(0, 200) || DEFAULT_OPENER; save(); }
+  else if (id === 'opener') { app.S.opener = e.target.value.trim().slice(0, 200) || DEFAULT_OPENER; app.S.openers = app.S.openers || {}; app.S.openers.work = app.S.opener; save(); }
   else if (id === 'skel') { app.S.showSkeleton = e.target.checked; save(); }
   else if (id === 'hclk') { app.S.hideClock = e.target.checked; save(); }
   else if (id === 'snds') { app.S.sound = e.target.checked; save(); primeAudio(); }
@@ -225,6 +240,11 @@ document.addEventListener('change', e => {
       r.readAsText(file);
     }
   }
+});
+document.addEventListener('input', e => {
+  const id = e.target && e.target.id;
+  if (id === 'ckAvoid' && $('#ckAvoidV')) $('#ckAvoidV').textContent = e.target.value;
+  else if (id === 'ckTens' && $('#ckTensV')) $('#ckTensV').textContent = e.target.value;
 });
 document.addEventListener('keydown', e => {
   const m = $('#modal');

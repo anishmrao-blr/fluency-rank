@@ -103,17 +103,89 @@ export const TWISTS = [
 ];
 export const ANCHORS = ['after my morning tea or coffee', 'before my first call', 'after lunch', 'right after my last call of the day', 'on my commute'];
 export const DEFAULT_OPENER = 'Hi everyone, thanks for joining. Let me start with the headline.';
+export const OPENERS_DEFAULT = {
+  work: {
+    label: 'Work call',
+    line: DEFAULT_OPENER,
+    followUp: 'Can you give me the bottom line in fifteen seconds?',
+    stalls: ['"The short answer is..."', '"Let me check that number and confirm."']
+  },
+  phone: {
+    label: 'Phone call',
+    line: 'Hello, my name is... and I am calling to book an appointment.',
+    followUp: 'Got it. Could you spell your last name slowly for me?',
+    stalls: ['"Sure, let me spell that clearly."', '"Give me one second to check my details."']
+  },
+  pushback: {
+    label: 'Pushback',
+    line: 'That is a fair point. Let me explain the trade-off we saw.',
+    followUp: 'Why should we switch now instead of waiting until next quarter?',
+    stalls: ['"Good question. There are two reasons."', '"I would hold steady unless timing shifts."']
+  }
+};
+export const STALL_BY_CTX = {
+  work: ['"The short answer is..."', '"Let me share the headline first."', '"I want to be accurate, so I will confirm by Thursday."'],
+  phone: ['"Give me one second to check my order number."', '"Sure, let me repeat that slowly."', '"Could you read that back so I have it right?"']
+};
+export const OUTLINES_BY_CTX = {
+  work: [
+    ['Main point.', 'My recommendation is...'],
+    ['Why.', 'One or two reasons, one number if you have it.'],
+    ['Next step.', 'I will follow up if timing shifts.']
+  ],
+  phone: [
+    ['Who you are.', 'Hi, my name is...'],
+    ['What you need.', 'I am calling to move or confirm...'],
+    ['Key detail.', 'Give your date, time window or order number slowly.']
+  ]
+};
+export const MOD_DRILLS = [
+  {
+    id: 'ease',
+    title: 'Ease out gently',
+    sub: 'Soften a stuck word mid-sound instead of pushing harder.',
+    sample: 'Please send the updated schedule by Tuesday morning.',
+    steps: [
+      'Read the sentence above aloud at an unhurried pace.',
+      'If a word catches, stop pushing for half a second.',
+      'Relax your lips or tongue and slide smoothly into the vowel.'
+    ]
+  },
+  {
+    id: 'pause',
+    title: 'Pause and restart',
+    sub: 'Finish the word, take one calm breath, then say it softly once.',
+    sample: 'Let me check the budget before we confirm the date.',
+    steps: [
+      'Say the sentence above aloud.',
+      'If a word felt tight, stop cleanly and exhale for 2 seconds.',
+      'Say just that tight word once with an easy, gentle start.'
+    ]
+  },
+  {
+    id: 'bounce',
+    title: 'Easy bounce',
+    sub: 'Drop speaking fear by adding one light, calm repeat on purpose.',
+    sample: 'Tuesday morning works well for our quick call.',
+    steps: [
+      'Pick the first word: "Tuesday".',
+      'Give it one relaxed, unhurried bounce ("T-Tuesday") without tension.',
+      'Notice that staying calm keeps you in charge of the pace.'
+    ]
+  }
+];
+export const paceLabel = wpm => wpm <= 80 ? 'Slow' : wpm <= 110 ? 'Conversational' : 'Brisk';
 export const BASELINE_PASSAGE = {
   t:'Baseline check',
   x:'Good morning, everyone. Let me start with the main point. We looked closely at both options this week, and the second plan is simpler to run. If anything changes before Friday, I will send a quick note so we stay aligned.'
 };
 export const TECH_CHECKS = {
-  read:['Soft start on the first word', 'Steady pace through each phrase', 'Paused at the ▾ marks', 'Started on an easy exhale'],
+  read:['Soft start on the first word', 'Steady pace through each phrase', 'Paused at the | marks', 'Started on an easy exhale'],
   speak:['Breathed in quietly first', 'Started the phrase softly on the exhale', 'Kept shoulders and jaw loose'],
-  cold:['Paused to breathe before answering', 'Led with a clear position', 'Paused instead of dodging a word']
+  cold:['Paused to breathe before answering', 'Paused instead of dodging a word']
 };
 export const TECH_DEMOS = {
-  read:'What good sounds like: the first syllable of each phrase comes out like a soft sigh, with a unhurried breath at every ▾ mark rather than rushing to finish.',
+  read:'What good sounds like: the first syllable of each phrase comes out like a soft sigh, with an unhurried breath at every | mark rather than rushing to finish.',
   speak:'What good sounds like: a quiet nose inhale, then the sentence riding smoothly out on the exhale without pushing from the throat.',
   cold:'What good sounds like: a calm beat of silence before your first word, one clear sentence up front, and pausing openly if a word catches.'
 };
