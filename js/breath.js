@@ -3,14 +3,14 @@ import {PATTERNS, PHRASES} from './content.js';
 import {weavePhrases} from './personal.js';
 import {app, save} from './state.js';
 import {award} from './rules.js';
-import {T, cue, primeAudio, startAmbient, stopAmbient, syncSoundBtn, runBody, openRun, setRun, setPartial, setDarkCover, choiceRow, wireChoice, resultScreen} from './ui.js';
+import {T, cue, breathSwell, primeAudio, startAmbient, stopAmbient, syncSoundBtn, runBody, openRun, setRun, setPartial, setDarkCover, choiceRow, wireChoice, resultScreen} from './ui.js';
 
 export const LOW = 0.22, HIGH = 0.72;
 export const BREATH_IN = s => ({w:'Breathe in', s, to:HIGH, cue:'in'});
 export const BREATH_OUT = s => ({w:'Out, slowly', s, to:LOW, cue:'out'});
 export const SIGH = [
   {w:'Breathe in', s:2, to:0.6, cue:'in'},
-  {w:'In again, a little more', s:1, to:HIGH, cue:'in'},
+  {w:'In again, a little more', s:1, to:HIGH, cue:'in2'},
   {w:'Out, slowly', s:6, to:LOW, cue:'out'}
 ];
 
@@ -104,7 +104,7 @@ export function tidePacer(o) {
   startAmbient();
   setDarkCover(true);
   const mode = app.S.pacerStyle === 'tide' ? 'tide' : 'bloom';
-  setRun('<div class="tp-ui"><h2 class="h-t">' + esc(o.title) + '</h2>' + (o.head || '') + '<div class="tp-meta"><span id="tpCy"></span><span id="tpRem"></span><button type="button" class="mode-chip" id="tpAmb" aria-pressed="' + String(!!app.S.ambient) + '" aria-label="Toggle ambient rain">' + (app.S.ambient ? 'Rain on' : 'Rain off') + '</button><button type="button" class="mode-chip" id="tpMode" aria-label="Switch pacer visual">' + (mode === 'bloom' ? 'Orb view' : 'Tide view') + '</button></div>' + (o.skipLabel ? '<button type="button" class="lnk lnk-clean" id="tpSkip" style="color:var(--sounding);align-self:center">' + esc(o.skipLabel) + '</button>' : '') + '<p class="tp-say" id="tpSay"></p></div>'
+  setRun('<div class="tp-ui"><h2 class="h-t">' + esc(o.title) + '</h2>' + (o.head || '') + '<div class="tp-meta"><span id="tpCy"></span><span id="tpRem"></span><button type="button" class="mode-chip" id="tpAmb" aria-pressed="' + String(!!app.S.ambient) + '" aria-label="Toggle ambient rain">' + (app.S.ambient ? 'Rain on' : 'Rain off') + '</button><button type="button" class="mode-chip" id="tpMode" aria-label="Switch pacer visual">' + (mode === 'bloom' ? 'Visual: Orb' : 'Visual: Tide') + '</button></div>' + (o.skipLabel ? '<button type="button" class="lnk lnk-clean" id="tpSkip" style="color:var(--sounding);align-self:center">' + esc(o.skipLabel) + '</button>' : '') + '<p class="tp-say" id="tpSay"></p></div>'
     + '<p class="sr" aria-live="polite" id="tpLive"></p>'
     + '<div class="tp' + (reduceMotion ? ' rm' : '') + (mode === 'bloom' ? ' bloom-on' : '') + '" id="tp" aria-hidden="true">'
     + '<div class="tp-bloom" id="tpB"><div class="tp-petals"><span></span><span></span><span></span><span></span></div><div class="tp-core"></div></div>'
@@ -114,18 +114,51 @@ export function tidePacer(o) {
   const elapsed = () => (performance.now() - start) / 1000;
   /* the gauge starts below the text block, so high water and the phase word never run under the copy */
   const tp = $('#tp'), ui = $('.tp-ui', runBody), snd = $('.tp-snd', tp);
+  const footH = ($('#runFoot') || {}).offsetHeight || 0;
+  let span = 1, orbBase = 1, lastLvl = LOW;
+  const fit = () => {
+    const isBloom = tp.classList.contains('bloom-on');
+    const b = ui.getBoundingClientRect().bottom - $('#run').getBoundingClientRect().top;
+    if (b > 0) tp.style.top = Math.round(b + (isBloom ? 12 : 64)) + 'px';
+    const H = tp.clientHeight;
+    if (H > 0 && footH) {
+      span = clamp((H - footH - 8) / H, 0.5, 1);
+      snd.style.bottom = Math.round(H * (1 - span)) + 'px';
+    }
+    const usableH = H > 0 ? (footH ? Math.max(220, H - footH - 8) : H) : 400;
+    orbBase = clamp(usableH / 380, 0.72, 1);
+    const orbY = Math.round(usableH * 0.44);
+    const wordY = Math.min(usableH - 34, orbY + Math.round(134 * orbBase));
+    tp.style.setProperty('--orb-y', orbY + 'px');
+    tp.style.setProperty('--word-y', wordY + 'px');
+  };
+  const place = lvl => {
+    lastLvl = lvl;
+    const isBloom = tp.classList.contains('bloom-on');
+    const t = 'translateY(' + (span * (1 - lvl) * 100).toFixed(2) + '%)';
+    W.style.transform = t;
+    S.style.transform = isBloom ? 'none' : t;
+    if (B) {
+      const sc = orbBase * (0.78 + ((lvl - LOW) / (HIGH - LOW)) * 0.40);
+      B.style.transform = 'scale(' + sc.toFixed(3) + ')';
+    }
+  };
   const modeBtn = $('#tpMode');
   if (modeBtn) modeBtn.onclick = () => {
     app.S.pacerStyle = app.S.pacerStyle === 'tide' ? 'bloom' : 'tide';
     save();
     tp.classList.toggle('bloom-on', app.S.pacerStyle === 'bloom');
-    modeBtn.textContent = app.S.pacerStyle === 'bloom' ? 'Orb view' : 'Tide view';
+    modeBtn.textContent = app.S.pacerStyle === 'bloom' ? 'Visual: Orb' : 'Visual: Tide';
+    cue('tap');
+    fit();
+    place(lastLvl);
   };
   const ambBtn = $('#tpAmb');
   if (ambBtn) ambBtn.onclick = () => {
     app.S.ambient = !app.S.ambient;
     if (app.S.ambient && !app.S.sound) { app.S.sound = true; syncSoundBtn(); }
     save();
+    cue('tap');
     ambBtn.textContent = app.S.ambient ? 'Rain on' : 'Rain off';
     ambBtn.setAttribute('aria-pressed', String(app.S.ambient));
     if (app.S.ambient) { primeAudio(); startAmbient(); } else stopAmbient();
@@ -134,24 +167,12 @@ export function tidePacer(o) {
   const skipBtn = $('#tpSkip');
   if (skipBtn && o.onSkip) skipBtn.onclick = () => {
     aborted = true;
+    cue('nav');
     cancelAnimationFrame(T.raf);
     releaseWakeLock(); stopVoice(); stopAmbient();
     o.onSkip();
   };
-  /* ...and it ends above the End control, so low water and the count never run under it. The water
-     body still reaches the bottom of the screen. Measured once, before any End confirmation opens. */
-  const footH = ($('#runFoot') || {}).offsetHeight || 0;
-  let span = 1;
-  const fit = () => {
-    const b = ui.getBoundingClientRect().bottom - $('#run').getBoundingClientRect().top; if (b > 0) tp.style.top = Math.round(b + 64) + 'px';
-    const H = tp.clientHeight; if (H > 0 && footH) { span = clamp((H - footH - 8) / H, 0.5, 1); snd.style.bottom = Math.round(H * (1 - span)) + 'px'; }
-  };
   fit();
-  const place = lvl => {
-    const t = 'translateY(' + (span * (1 - lvl) * 100).toFixed(2) + '%)';
-    W.style.transform = t; S.style.transform = t;
-    if (B) { const sc = 0.78 + ((lvl - LOW) / (HIGH - LOW)) * 0.44; B.style.transform = 'scale(' + sc.toFixed(3) + ')'; }
-  };
   let last = '';
   const frame = () => {
     if (aborted) return;
@@ -167,7 +188,9 @@ export function tidePacer(o) {
     } else place(from + (P.to - from) * (1 - Math.cos(Math.PI * p)) / 2);
     const key = idx + ':' + k;
     if (key !== last) {
-      last = key; cue(P.cue); speakCue(P.w);
+      last = key;
+      tp.setAttribute('data-phase', P.cue === 'hold' ? 'hold' : P.cue === 'out' ? 'out' : 'in');
+      cue(P.cue); breathSwell(P.cue, P.s); speakCue(P.w);
       word.textContent = P.w; live.textContent = P.w;
       cy.textContent = 'Breath ' + (idx + 1) + (o.cycles ? ' of ' + o.cycles : '');
       say.textContent = o.say ? o.say(idx, k) || '' : '';

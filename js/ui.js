@@ -1,7 +1,7 @@
 import {$, $$, esc, clamp, fmt, reduceMotion} from './util.js';
 import {DRILL_N, TYPE_N} from './content.js';
 import {app, save} from './state.js';
-import {primeAudio, cue, startAmbient, stopAmbient} from './audio.js';
+import {primeAudio, unlockAudio, cue, breathSwell, startAmbient, stopAmbient, playTestSound, getAudioDebug} from './audio.js';
 import {award} from './rules.js';
 import {nextRun} from './drills.js';
 import {renderAll, weekHtml} from './views.js';
@@ -58,7 +58,7 @@ export const T = {
 };
 
 /* optional audio cues & ambient bed so practice can be done eyes-off-screen */
-export {primeAudio, cue, startAmbient, stopAmbient};
+export {primeAudio, unlockAudio, cue, breathSwell, startAmbient, stopAmbient, playTestSound, getAudioDebug};
 
 /* ---------- background inertness, shared by covers and sheets ---------- */
 export function setInert(on) { ['#app', '#tabs'].forEach(s => { const el = $(s); el.inert = on; if (on) el.setAttribute('aria-hidden', 'true'); else el.removeAttribute('aria-hidden'); }); }
@@ -79,6 +79,7 @@ export function openSheet(render) {
   sheetReturn = document.activeElement;
   render();
   sh.hidden = false; sc.hidden = false; setInert(true);
+  cue('nav');
   $('#sheetBody').scrollTop = 0;
   try { $('#sheetTitle').focus({preventScroll:true}); } catch (e) { /* ignore */ }
 }
@@ -116,12 +117,14 @@ export function openRun(title) {
   else setSteps(null);
   runTitle.textContent = RUN.active ? RUN.label + ' · ' + RUN.i + ' of ' + RUN.n : title;
   runBody.innerHTML = ''; runEl.hidden = false; runBody.scrollTop = 0;
+  document.documentElement.style.overflow = 'hidden';
   document.body.style.overflow = 'hidden'; setInert(true); syncSoundBtn(); primeAudio();
   showEnd();
 }
 export function stopRun() {
   T.clear(); app.running = false; RUN.active = false; RUN.q = []; RUN.steps = null; RUN.partial = null;
   setDarkCover(false); setSteps(null);
+  document.documentElement.style.overflow = '';
   document.body.style.overflow = ''; setInert(false);
   closeLater(runEl, () => { runEl.hidden = true; runBody.innerHTML = ''; runFoot.innerHTML = ''; });
   renderAll();
@@ -184,13 +187,13 @@ if (runCloseBtn) runCloseBtn.onclick = () => {
 export function choiceRow(name, opts, sel, lab, label) {
   return '<div class="seg" role="group"' + (label ? ' aria-label="' + esc(label) + '"' : '') + '>' + opts.map(v => '<button type="button" class="segb" data-ch="' + name + '" data-v="' + esc(v) + '" aria-pressed="' + (String(v) === String(sel)) + '"><b>' + esc(lab ? lab(v) : v) + '</b></button>').join('') + '</div>';
 }
-export function wireChoice(name, fn) { $$('[data-ch="' + name + '"]', runBody).forEach(b => { b.onclick = () => fn(b.getAttribute('data-v')); }); }
+export function wireChoice(name, fn) { $$('[data-ch="' + name + '"]', runBody).forEach(b => { b.onclick = () => { cue('tap'); fn(b.getAttribute('data-v')); }; }); }
 export function rateHtml(id, label, hints) {
   return '<div class="rate" id="' + id + '" role="group" aria-label="' + esc(label) + '"><div class="rlabel">' + esc(label) + '</div><div class="seg">' + [1, 2, 3, 4, 5].map(n => '<button type="button" class="segb" data-n="' + n + '" aria-pressed="false"><b>' + n + '</b><span>' + esc(hints[n - 1]) + '</span></button>').join('') + '</div></div>';
 }
 export function wireRate(id, fn) {
   const root = $('#' + id, runBody);
-  $$('.segb', root).forEach(b => { b.onclick = () => { $$('.segb', root).forEach(x => x.setAttribute('aria-pressed', 'false')); b.setAttribute('aria-pressed', 'true'); fn(Number(b.getAttribute('data-n'))); }; });
+  $$('.segb', root).forEach(b => { b.onclick = () => { cue('tap'); $$('.segb', root).forEach(x => x.setAttribute('aria-pressed', 'false')); b.setAttribute('aria-pressed', 'true'); fn(Number(b.getAttribute('data-n'))); }; });
 }
 
 /* System notices for a result: the session's own XP first, then each bonus or title award() reported. */
@@ -221,6 +224,9 @@ export function resultScreen(o) {
   const res = o.res, inRun = RUN.active && RUN.q.length > 0, lastOne = RUN.active && RUN.q.length === 0;
   RUN.partial = null;
   setDarkCover(false);
+  const bigWin = res.rankUp || res.levelUp || (res.titlesEarned && res.titlesEarned.length) || (res.notes && res.notes.some(n => n.includes('Quest') || n.includes('Weekly')));
+  if (bigWin) cue('milestone');
+  else if (o.type !== 'breath') cue('success');
   if (res.rankUp) modal('[Rank up] Rank ' + res.rankUp, 'Your log, stats and mosaic carry over.', res.rankUp);
   const lines = (o.lines || []).concat(lastOne ? ['That is today’s session done.'] : []);
   const acts = inRun ? [{id:'nextb', label:'Next: ' + DRILL_N[RUN.q[0].replace(/\d+$/, '')], fn:nextRun}] : (o.actions || []);

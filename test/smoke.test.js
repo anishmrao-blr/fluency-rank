@@ -642,6 +642,64 @@ const dayIdx=()=>{const p=ds(new Date()).split('-').map(Number);return Math.roun
     assert(st().checkins.length===1,'saveCheckin persists monthly ease check-in');
   }
 
+  /* ---------- v24 features: Orb counter lock + Studio Web Audio cues + Settings sound test ---------- */
+  {
+    const w=await boot();const k=kit(w);await sleep(50);
+    const {$,click,adv,st,tab,settings}=k;
+
+    // Mock AudioContext (initially suspended to verify resume/unlock)
+    let resumed=0,oscStarted=0,bufStarted=0;
+    const param=()=>({value:0,setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){},setTargetAtTime(){},cancelScheduledValues(){}});
+    const node=()=>({gain:param(),frequency:param(),Q:param(),threshold:param(),knee:param(),ratio:param(),attack:param(),release:param(),pan:param(),delayTime:param(),type:'',buffer:null,loop:false,connect(){},disconnect(){},start(){oscStarted++},stop(){}});
+    w.AudioContext=class{
+      constructor(){this.state='suspended';this.currentTime=0;this.sampleRate=8000;this.destination={};}
+      async resume(){resumed++;this.state='running';}
+      createGain(){return node();}
+      createOscillator(){return node();}
+      createBiquadFilter(){return node();}
+      createStereoPanner(){return node();}
+      createConvolver(){return node();}
+      createDynamicsCompressor(){return node();}
+      createAnalyser(){return Object.assign(node(),{fftSize:256,getFloatTimeDomainData(a){for(let i=0;i<a.length;i++)a[i]=0.05;}});}
+      createBuffer(ch,len,sr){const data=Array.from({length:ch},()=>new Float32Array(len));return {sampleRate:sr,getChannelData:i=>data[i]};}
+      createBufferSource(){return Object.assign(node(),{start(){bufStarted++}});}
+    };
+
+    // 1. Orb view locks #tpS (no vertical bobbing) while #tpB scales; toggle to Tide moves #tpS
+    tab('breathe');click($('[data-act="goal"][data-v="sigh"]'));await sleep(0);
+    assert($('#tp').classList.contains('bloom-on')&&$('#tpMode').textContent==='Visual: Orb','Breathe defaults to Orb view');
+    adv(1200);
+    const bScale1=$('#tpB').style.transform;
+    assert($('#tpS').style.transform==='none','Orb view locks counter & phase word container transform to none');
+    adv(1800);
+    assert($('#tpS').style.transform==='none'&&$('#tpB').style.transform!==bScale1,'Orb counter stays steady while orb size breathes');
+    click($('#tpMode'));adv(600);
+    assert(!$('#tp').classList.contains('bloom-on')&&$('#tpMode').textContent==='Visual: Tide'&&/translateY/.test($('#tpS').style.transform),'switching to Tide view animates #tpS vertically');
+    click($('#tpMode'));adv(400);
+    assert($('#tp').classList.contains('bloom-on')&&$('#tpS').style.transform==='none','switching back to Orb view restores counter lock');
+    click($('#end'));click($('#endYes'));adv(400);
+
+    // 2. Audio cues, soft-start demo, ambient rain, testSound button & debug metrics
+    const A=w.__mod('js/audio.js');
+    A.unlockAudio();await sleep(10);
+    assert(resumed>=1,'unlockAudio resumes suspended AudioContext');
+    const c0=A.getAudioDebug().cuesPlayed;
+    ['in','in2','hold','out','go','end','success','milestone','tap','nav','tick','soft','recStart','recStop'].forEach(kind=>A.cue(kind));
+    A.breathSwell('in',3);A.breathSwell('out',5);
+    const demo=A.playSoftStartDemo(4);demo.stop();
+    A.startAmbient();await sleep(10);
+    assert(A.getAudioDebug().ambientRunning===true,'ambient rain starts cleanly');
+    A.stopAmbient();
+    await sleep(20);
+    const dbg=A.getAudioDebug();
+    assert(dbg.state==='running'&&dbg.cuesPlayed>=c0+15&&oscStarted>0&&bufStarted>0,'Web Audio engine synthesizes bowls, wood taps, rain and demo cleanly');
+
+    settings();
+    assert(!!$('[data-act="testSound"]'),'Settings includes Test sound cues button');
+    click($('[data-act="testSound"]'));await sleep(10);
+    assert(A.getAudioDebug().cuesPlayed>dbg.cuesPlayed,'Test sound cues triggers audio playback');
+  }
+
   console.log('\n'+(fails?fails+' FAILED':'ALL PASSED'));
   const real=errors.filter(e=>!e.startsWith('ASSERT'));
   if(real.length){console.log('runtime errors:');real.forEach(e=>console.log(' -',e.split('\n').slice(0,3).join(' | ')))}

@@ -3,10 +3,15 @@ import {rankOf, DEFAULT_OPENER, CONTEXTS} from './content.js';
 import {parseFearedWords, parseName} from './personal.js';
 import {app, fresh, sanitize, save, initDb} from './state.js';
 import {rollDay} from './rules.js';
-import {toast, confirmModal, closeModal, primeAudio, openSheet, closeSheet, sheetOpen, dismissEnd} from './ui.js';
+import {toast, confirmModal, closeModal, primeAudio, unlockAudio, cue, playTestSound, getAudioDebug, openSheet, closeSheet, sheetOpen, dismissEnd} from './ui.js';
 import {runBreath, runRead, runRaid, runCold, runRitual, runField, runProof, runReeval, runMod, launchNext, startRun, SESSION, SHORT} from './drills.js';
 import {clearClips, pruneExpiredClips} from './recorder.js';
 import {renderAll, renderSheet} from './views.js';
+
+if (typeof window !== 'undefined') window.__audioDebug = getAudioDebug;
+const firstUnlock = () => { unlockAudio(); };
+document.addEventListener('pointerdown', firstUnlock, {once:true, passive:true});
+document.addEventListener('keydown', firstUnlock, {once:true, passive:true});
 
 export function buildIcs(r) {
   const byday = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
@@ -49,6 +54,7 @@ function loadBackupText(raw) {
 const ACT = {
   tab(t) {
     app.tab = t.getAttribute('data-v'); renderAll(); window.scrollTo(0, 0);
+    cue('nav');
     const h = $('#view h1'); if (h) { try { h.focus({preventScroll:true}); } catch (e) { /* ignore */ } }
   },
   settings() { openSheet(renderSheet); },
@@ -58,7 +64,7 @@ const ACT = {
   speak() { runRitual(); },
   bmins(t) {
     const m = Number(t.getAttribute('data-v'));
-    if ([1, 3, 5].indexOf(m) >= 0) { app.S.breathMins = m; save(); renderAll(); }
+    if ([1, 3, 5].indexOf(m) >= 0) { app.S.breathMins = m; save(); renderAll(); cue('tap'); }
   },
   goal(t) { runBreath({pat:t.getAttribute('data-v'), mins:app.S.breathMins, instant:true}); },
   breath(t) { runBreath({pat:t.getAttribute('data-v'), mins:app.S.breathMins}); },
@@ -67,19 +73,27 @@ const ACT = {
   mod(t) { runMod(t.getAttribute('data-v')); },
   proof() { runProof(); },
   reeval() { runReeval(); },
+  testSound() {
+    if (!app.S.sound) { app.S.sound = true; save(); renderSheet(); }
+    playTestSound();
+    const dbg = getAudioDebug();
+    const st = $('#sndStat');
+    if (st) st.textContent = dbg.state === 'running' ? 'Audio active · Playing warm bowl cues' : 'Warming audio · Playing bowl cues';
+    toast('Playing warm singing-bowl cues');
+  },
   addToughWord() {
     const el = $('#newToughWord'), raw = (el && el.value || '').trim();
     const next = parseFearedWords([].concat(app.S.fearedWords || [], parseFearedWords(raw)));
     if (!raw || next.length === (app.S.fearedWords || []).length) { toast('Enter a new word first'); return; }
     app.S.fearedWords = next;
-    save(); renderAll(); toast('Added to your tough words');
+    save(); renderAll(); cue('success'); toast('Added to your tough words');
   },
   saveCheckin() {
     const av = Number($('#ckAvoid') && $('#ckAvoid').value || 3);
     const tn = Number($('#ckTens') && $('#ckTens').value || 3);
     const label = new Date().toLocaleDateString([], {month:'short', day:'numeric'});
     app.S.checkins = (app.S.checkins || []).concat([{label, date:dstr(), avoid:av, tens:tn}]).slice(-24);
-    save(); renderAll(); toast('Speaking ease check-in saved');
+    save(); renderAll(); cue('success'); toast('Speaking ease check-in saved');
   },
   nextStep(t) {
     const parts = String(t.getAttribute('data-v') || '').split(':');
@@ -102,23 +116,23 @@ const ACT = {
   /* the Challenge round only appears from Rank D; a stale button does nothing */
   boss() { if (rankOf(app.S.xp) >= 1) runCold(true); },
   /* choosing a practice time no longer pays XP: all progress goes through award() */
-  plan(t) { app.S.plan.anchor = t.getAttribute('data-v'); save(); renderSheet(); },
+  plan(t) { app.S.plan.anchor = t.getAttribute('data-v'); save(); renderSheet(); cue('tap'); },
   remStep(t) {
     const delta = Number(t.getAttribute('data-v')) || 0;
     const total = (app.S.reminder.hour * 60 + app.S.reminder.min + delta + 1440) % 1440;
     app.S.reminder.hour = Math.floor(total / 60); app.S.reminder.min = total % 60;
-    app.S.reminder.on = true; save(); renderSheet();
+    app.S.reminder.on = true; save(); renderSheet(); cue('tap');
   },
   remAp(t) {
     const ap = t.getAttribute('data-v'), h = app.S.reminder.hour;
     if (ap === 'AM' && h >= 12) app.S.reminder.hour = h - 12;
     else if (ap === 'PM' && h < 12) app.S.reminder.hour = h + 12;
-    app.S.reminder.on = true; save(); renderSheet();
+    app.S.reminder.on = true; save(); renderSheet(); cue('tap');
   },
   remPre(t) {
     const [h, m] = t.getAttribute('data-v').split(':').map(Number);
     app.S.reminder.hour = h; app.S.reminder.min = m; app.S.reminder.on = true;
-    save(); renderSheet();
+    save(); renderSheet(); cue('tap');
   },
   remDay(t) {
     const i = Number(t.getAttribute('data-v'));
@@ -127,7 +141,7 @@ const ACT = {
     if (k >= 0 && d.length > 1) d.splice(k, 1);
     else if (k < 0) d.push(i);
     app.S.reminder.days = d.sort(); app.S.reminder.on = true;
-    save(); renderSheet();
+    save(); renderSheet(); cue('tap');
   },
   ics() {
     app.S.reminder.on = true; save();
@@ -281,9 +295,10 @@ function playIntro() {
   } catch (e) { /* storage optional */ }
   const word = $('#introWord');
   let gone = false, t1 = 0, t2 = 0, t3 = 0;
-  const dismiss = () => {
+  const dismiss = ev => {
     if (gone) return;
     gone = true;
+    if (ev && app.S.sound) { unlockAudio(); cue('soft'); }
     clearTimeout(t1); clearTimeout(t2); clearTimeout(t3);
     el.classList.add('out');
     setTimeout(() => { el.hidden = true; el.classList.remove('out', 'in'); }, 460);
@@ -292,7 +307,7 @@ function playIntro() {
   requestAnimationFrame(() => el.classList.add('in'));
   t1 = setTimeout(() => { if (word) word.textContent = 'Breathe in…'; }, 400);
   t2 = setTimeout(() => { el.classList.remove('in'); if (word) word.textContent = 'Out, slowly'; }, 2100);
-  t3 = setTimeout(dismiss, 4000);
+  t3 = setTimeout(() => dismiss(null), 4000);
   el.addEventListener('click', dismiss, {once:true});
   document.addEventListener('keydown', dismiss, {once:true});
 }

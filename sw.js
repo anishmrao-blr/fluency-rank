@@ -1,6 +1,6 @@
 // Offline support: precache every app file, serve cache-first, refresh the cache in the background.
 // Bump VERSION on every release. Every new file must be listed in PRECACHE (test/pwa.test.js checks this).
-const VERSION = 'v23';
+const VERSION = 'v24';
 const PRECACHE = ["./","index.html","manifest.webmanifest","css/app.css","fonts/fonts.css","fonts/barlow-condensed-600.woff2","fonts/barlow-condensed-700.woff2","fonts/plus-jakarta-sans-300.woff2","fonts/plus-jakarta-sans-400.woff2","fonts/plus-jakarta-sans-500.woff2","fonts/plus-jakarta-sans-600.woff2","fonts/plus-jakarta-sans-700.woff2","js/main.js","js/util.js","js/content.js","js/personal.js","js/state.js","js/rules.js","js/audio.js","js/ui.js","js/breath.js","js/recorder.js","js/drills.js","js/views.js","assets/art-home-daily.jpg","assets/art-calm-sigh.jpg","assets/art-speak-warm.jpg","assets/art-focus-box.jpg","assets/art-wind-down.jpg","assets/art-speak-studio.jpg","assets/audio/manifest.json","icons/icon-180.png","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png"];
 const CACHE = 'fluency-' + VERSION;
 
@@ -17,8 +17,18 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  const isCodeOrDoc = req.mode === 'navigate' || /\.(html|css|js|webmanifest)(\?.*)?$/i.test(new URL(req.url).pathname) || new URL(req.url).pathname.endsWith('/');
+  if (isCodeOrDoc) {
+    e.respondWith(
+      fetch(req).then(res => {
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+        return res;
+      }).catch(() => caches.match(req, {ignoreSearch: true}).then(hit => hit || (req.mode === 'navigate' ? caches.match('index.html') : Response.error())))
+    );
+    return;
+  }
   e.respondWith(caches.match(req, {ignoreSearch: true}).then(hit => hit || fetch(req).then(res => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
     return res;
-  }).catch(() => req.mode === 'navigate' ? caches.match('index.html') : Response.error())));
+  }).catch(() => Response.error())));
 });

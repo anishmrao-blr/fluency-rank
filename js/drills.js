@@ -3,7 +3,7 @@ import {FLU, WPM, PASSAGES, QUESTIONS, STALL, STALL_BY_CTX, OUTLINES_BY_CTX, OPE
 import {hardLetterPool, personalQuestion, weavePassage, phoneticCue, phoneticGuideFor} from './personal.js';
 import {app, save} from './state.js';
 import {award} from './rules.js';
-import {playSoftStartDemo} from './audio.js';
+import {playSoftStartDemo, startEchoAid, updateEchoAid, stopEchoAid} from './audio.js';
 import {toast, bar, T, cue, runBody, RUN, openRun, setRun, setPartial, setDarkCover, setSteps, minsDone, choiceRow, wireChoice, rateHtml, wireRate, resultScreen, openSheet, ICON} from './ui.js';
 import {LOW, BREATH_IN, SIGH, tidePacer, runBreath} from './breath.js';
 import {createRecorder, saveClip, getClip, measuresHtml, onsetMeterHtml, buildClipReview, clipReviewHtml, playerHtml, wirePlayer} from './recorder.js';
@@ -110,6 +110,10 @@ export function runRead(o) {
         $('#demoPlay').textContent = '▶'; $('#demoStat').textContent = 'Demo paused.';
         return;
       }
+      if (!app.S.sound) {
+        toast('Sound is off. Tap Sound off above to hear the demo.');
+        return;
+      }
       playingDemo = true; $('#demoPlay').textContent = '❚❚'; $('#demoStat').textContent = 'Playing gentle breath-led start...';
       demoHandle = playSoftStartDemo(10);
       let p = 0; clearInterval(demoTimer);
@@ -153,13 +157,24 @@ export function runRead(o) {
       + '<button type="button" class="dock-daf" id="dafBtn" aria-pressed="' + String(!!app.S.echoOn) + '">' + (app.S.echoOn ? 'Echo ' + app.S.echoMs + 'ms' : 'Echo aid') + '</button>'
       + '</div>');
     setPartial(() => { const el = (performance.now() - t0) / 1000; return el >= 60 ? readPartial('The ' + minsDone(el) + ' you read still counts', P) : null; });
+    T.onClear(stopEchoAid);
+    cue('go');
+    if (app.S.echoOn) {
+      startEchoAid(app.S.echoMs, app.S.echoPitch).then(r => {
+        if (!r.ok) {
+          app.S.echoOn = false; save();
+          const db = $('#dafBtn');
+          if (db) { db.setAttribute('aria-pressed', 'false'); db.textContent = 'Echo aid'; }
+        }
+      });
+    }
     const recBtn = $('#recBtn'), recMsg = $('#recMsg'), waveCv = $('#waveCv'), onsetBox = $('#onsetBox');
     const syncDockPace = () => {
       if ($('#dWpm')) $('#dWpm').textContent = wpm;
       if ($('#livePace')) $('#livePace').textContent = paceLabel(wpm) + ' · ' + wpm + ' words a minute';
     };
-    $('#pDown').onclick = () => { wpm = Math.max(60, wpm - 10); syncDockPace(); };
-    $('#pUp').onclick = () => { wpm = Math.min(150, wpm + 10); syncDockPace(); };
+    $('#pDown').onclick = () => { cue('tap'); wpm = Math.max(60, wpm - 10); syncDockPace(); };
+    $('#pUp').onclick = () => { cue('tap'); wpm = Math.min(150, wpm + 10); syncDockPace(); };
     $('#dafBtn').onclick = () => {
       openSheet(() => {
         $('#sheetTitle').textContent = 'Voice echo aid';
@@ -167,12 +182,31 @@ export function runRead(o) {
           + '<div class="group" style="margin-top:12px">'
           + '<label class="li tg"><span class="grow">Turn on voice echo</span><input type="checkbox" id="ecTog"' + (app.S.echoOn ? ' checked' : '') + '></label>'
           + '<div class="field"><label for="ecMs">Echo delay: <span id="ecMsV" class="num">' + app.S.echoMs + '</span> ms (50-70ms fits conversation)</label><input type="range" id="ecMs" min="40" max="200" step="5" value="' + app.S.echoMs + '"></div>'
-          + '<div class="field"><label for="ecPt">Tone shift: <span id="ecPtV" class="num">' + (app.S.echoPitch > 0 ? '+' + app.S.echoPitch : app.S.echoPitch) + '</span> steps</label><input type="range" id="ecPt" min="-6" max="6" step="1" value="' + app.S.echoPitch + '"></div>'
-          + '</div><p class="gf">Use wired earphones when available to prevent microphone echo. Voice audio stays on this device.</p>';
-        const db = $('#dafBtn');
-        $('#ecTog').onchange = function () { app.S.echoOn = this.checked; save(); if (db) { db.setAttribute('aria-pressed', String(app.S.echoOn)); db.textContent = app.S.echoOn ? 'Echo ' + app.S.echoMs + 'ms' : 'Echo aid'; } };
-        $('#ecMs').oninput = function () { app.S.echoMs = Number(this.value); $('#ecMsV').textContent = app.S.echoMs; save(); if (db && app.S.echoOn) db.textContent = 'Echo ' + app.S.echoMs + 'ms'; };
-        $('#ecPt').oninput = function () { app.S.echoPitch = Number(this.value); $('#ecPtV').textContent = app.S.echoPitch > 0 ? '+' + app.S.echoPitch : app.S.echoPitch; save(); };
+          + '<div class="field"><label for="ecPt">Tone warmth: <span id="ecPtV" class="num">' + (app.S.echoPitch > 0 ? '+' + app.S.echoPitch : app.S.echoPitch) + '</span> steps</label><input type="range" id="ecPt" min="-6" max="6" step="1" value="' + app.S.echoPitch + '"></div>'
+          + '</div><p class="gf" id="ecStat" role="status">Use wired earphones when available to prevent microphone echo. Voice audio stays on this device.</p>';
+        const db = $('#dafBtn'), stat = $('#ecStat');
+        $('#ecTog').onchange = async function () {
+          const want = this.checked;
+          if (want) {
+            const r = await startEchoAid(app.S.echoMs, app.S.echoPitch);
+            if (!r.ok) {
+              this.checked = false;
+              app.S.echoOn = false; save();
+              if (stat) stat.textContent = r.reason === 'denied' ? 'Microphone access blocked. Allow microphone access to use Echo aid.' : 'Echo aid is not available in this browser.';
+              toast('Allow microphone for Echo aid');
+            } else {
+              app.S.echoOn = true; save(); cue('tick');
+              if (stat) stat.textContent = 'Echo active in headphones (' + app.S.echoMs + ' ms).';
+            }
+          } else {
+            stopEchoAid();
+            app.S.echoOn = false; save(); cue('tap');
+            if (stat) stat.textContent = 'Use wired earphones when available to prevent microphone echo. Voice audio stays on this device.';
+          }
+          if (db) { db.setAttribute('aria-pressed', String(app.S.echoOn)); db.textContent = app.S.echoOn ? 'Echo ' + app.S.echoMs + 'ms' : 'Echo aid'; }
+        };
+        $('#ecMs').oninput = function () { app.S.echoMs = Number(this.value); $('#ecMsV').textContent = app.S.echoMs; save(); updateEchoAid(app.S.echoMs, app.S.echoPitch); if (db && app.S.echoOn) db.textContent = 'Echo ' + app.S.echoMs + 'ms'; };
+        $('#ecPt').oninput = function () { app.S.echoPitch = Number(this.value); $('#ecPtV').textContent = app.S.echoPitch > 0 ? '+' + app.S.echoPitch : app.S.echoPitch; save(); updateEchoAid(app.S.echoMs, app.S.echoPitch); };
       });
     };
     const startMic = async () => {
@@ -186,6 +220,7 @@ export function runRead(o) {
         recMsg.textContent = r.reason === 'denied' ? 'Microphone blocked. You can still finish without recording.' : 'Recording is not available in this browser.';
         return false;
       }
+      cue('recStart');
       recording = true; waveCv.hidden = false; if (onsetBox) onsetBox.hidden = false;
       recBtn.textContent = 'Stop recording'; recBtn.setAttribute('aria-pressed', 'true');
       recMsg.textContent = 'Recording on device…';
@@ -194,6 +229,7 @@ export function runRead(o) {
     recBtn.onclick = async () => {
       if (recording && rec) {
         recBtn.disabled = true;
+        cue('recStop');
         captured = await rec.stop(words.length);
         recording = false; rec = null;
         waveCv.hidden = true; if (onsetBox) onsetBox.hidden = true;
@@ -210,7 +246,9 @@ export function runRead(o) {
       if (i > 0) { spans[i - 1].classList.remove('now'); spans[i - 1].classList.add('done'); }
       if (i >= spans.length) {
         T.after(500, async () => {
+          stopEchoAid();
           if (recording && rec) { captured = await rec.stop(words.length); recording = false; rec = null; }
+          cue('end');
           rate(captured, matchedFeared);
         });
         return;
@@ -221,6 +259,7 @@ export function runRead(o) {
       i++; stepTimer = T.after(d, step);
     };
     $('#pauseBtn').onclick = () => {
+      cue('tap');
       paused = !paused;
       $('#pauseBtn').textContent = paused ? 'Resume' : 'Pause';
       if (paused) clearTimeout(stepTimer);
@@ -300,9 +339,9 @@ export function runRaid(o) {
     setRun('<h2 class="h-t center">' + q.L + ': ' + esc(q.C.toLowerCase()) + '</h2><div class="clock" id="clk" role="timer" aria-live="off">' + (app.S.hideClock ? '' : total + '.0 s') + '</div>' + barId('tb') + '<div class="count" id="cnt" aria-live="polite">0</div><button type="button" class="btn btn-p" id="plus" aria-label="Add one word">+1 word</button><div class="row"><button type="button" class="btn btn-s" id="blank">I blanked</button><button type="button" class="btn btn-s" id="more" aria-label="Add 15 seconds">+15 s</button></div><p class="note" id="tip">If you blank: pause, breathe out, say “let me think”, then keep going.</p>');
     cue('go');
     setPartial(() => { const el = (performance.now() - t0) / 1000; return el >= 60 ? {type:'raid', opts:{pts:{retrieval:3 + Math.min(count, 12)}, q:'raid', meta:q.L + ', ' + q.C + ': ' + count + ' words'}, say:'The ' + minsDone(el) + ' you did still counts', lead:'You named ' + count + ' words. It counts.'} : null; });
-    $('#plus').onclick = () => { count++; $('#cnt').textContent = count; };
-    $('#blank').onclick = () => { blanks++; $('#tip').textContent = 'Blank noted. A pause is fine. Breathe out and restart softly.'; };
-    $('#more').onclick = () => { total += 15; };
+    $('#plus').onclick = () => { count++; $('#cnt').textContent = count; cue('tap'); };
+    $('#blank').onclick = () => { blanks++; $('#tip').textContent = 'Blank noted. A pause is fine. Breathe out and restart softly.'; cue('soft'); };
+    $('#more').onclick = () => { total += 15; cue('tick'); };
     const iv = T.every(100, () => {
       const left = Math.max(0, total - (performance.now() - t0) / 1000);
       if (!app.S.hideClock) $('#clk').textContent = left.toFixed(1) + ' s';
@@ -350,10 +389,12 @@ export function runCold(boss, o) {
       + (!boss ? '<canvas class="wave-cv" id="waveCv" width="300" height="44" hidden></canvas>' + onsetMeterHtml('onsetBox', true) + '<div class="rec-row"><button type="button" class="btn btn-s btn-sm" id="recBtn" aria-pressed="false">Record answer</button><span class="cap" id="recMsg" role="status">Optional · stays on device</span></div>' : '')
       + '<div class="starter-cues" aria-label="Phrases that buy a moment"><b>Phrases that buy a moment</b>' + stall.map(s => '<span>' + esc(s) + '</span>').join('') + '</div><div class="row"><button type="button" class="btn btn-p" id="done">' + (boss && idx < 4 ? 'Next question' : 'Done') + '</button><button type="button" class="btn btn-s" id="more" aria-label="Add 15 seconds">+15 s</button></div>');
     let t0 = performance.now(), phase = 'breath', finished = false;
+    cue('in');
     if (!boss && $('#recBtn')) {
       const recBtn = $('#recBtn'), recMsg = $('#recMsg'), waveCv = $('#waveCv'), onsetBox = $('#onsetBox');
       recBtn.onclick = async () => {
         if (recording && rec) {
+          cue('recStop');
           recBtn.disabled = true; captured = await rec.stop(0); recording = false; rec = null; waveCv.hidden = true; if (onsetBox) onsetBox.hidden = true;
           recBtn.disabled = false; recBtn.textContent = 'Recorded ✓'; recBtn.setAttribute('aria-pressed', 'false'); recMsg.textContent = 'Ready to play back.';
           return;
@@ -361,6 +402,7 @@ export function runCold(boss, o) {
         rec = createRecorder({canvas:waveCv, onsetEl:onsetBox});
         const r = await rec.start();
         if (!r.ok) { rec = null; recMsg.textContent = r.reason === 'denied' ? 'Microphone blocked. You can still answer without recording.' : 'Recording unavailable.'; return; }
+        cue('recStart');
         recording = true; waveCv.hidden = false; if (onsetBox) onsetBox.hidden = false; recBtn.textContent = 'Stop recording'; recBtn.setAttribute('aria-pressed', 'true'); recMsg.textContent = 'Recording on device…';
       };
     }
@@ -373,7 +415,7 @@ export function runCold(boss, o) {
       if (boss && idx < 4) askOne(idx + 1); else rate(captured);
     };
     $('#done').onclick = end;
-    $('#more').onclick = () => { total += 15; };
+    $('#more').onclick = () => { total += 15; cue('tick'); };
     const iv = T.every(100, () => {
       const el = (performance.now() - t0) / 1000;
       if (phase === 'breath') {
@@ -570,6 +612,7 @@ function recordBaselineStep(opts) {
   btn.onclick = async () => {
     if (recording && rec) {
       btn.disabled = true;
+      cue('recStop');
       const clip = await rec.stop(words.length);
       recording = false; rec = null;
       setDarkCover(false);
@@ -583,6 +626,7 @@ function recordBaselineStep(opts) {
       msg.textContent = r.reason === 'denied' ? 'Microphone permission was denied. You can skip recording and still practise.' : 'Microphone recording is not available in this browser.';
       return;
     }
+    cue('recStart');
     recording = true;
     btn.textContent = 'Stop recording';
     msg.textContent = 'Recording on device… read aloud at your natural pace.';
@@ -697,6 +741,10 @@ export function runMod(id) {
     + '<div class="step-cards">' + m.steps.map((st, i) => '<div class="step-card-item"><span class="step-num">' + (i + 1) + '</span><span class="ds" style="color:var(--label)">' + esc(st) + '</span></div>').join('') + '</div>'
     + '<div class="stack thumb"><button type="button" class="btn btn-p" id="modDone">I tried this aloud</button></div>');
   $('#modCue').onclick = () => {
+    if (!app.S.sound) {
+      toast('Sound is off. Tap Sound off above to hear the cue.');
+      return;
+    }
     if (demoHandle) demoHandle.stop();
     demoHandle = playSoftStartDemo(4);
     toast('Playing calm release cue');
